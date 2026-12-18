@@ -554,7 +554,7 @@ for(let k=0;k<4;k++){const s=new THREE.Mesh(new THREE.CircleGeometry(.04+Math.ra
 g.position.copy(p).addScaledVector(n,.02);g.lookAt(p.x+n.x,p.y+n.y,p.z+n.z);g.rotateZ(Math.random()*6.28);scene.add(g);splats.push({g,t:performance.now()});if(splats.length>80)scene.remove(splats.shift().g)}
 function snowUpdate(dt){const now=performance.now();while(splats.length&&now-splats[0].t>150000)scene.remove(splats.shift().g);
 if(splats.length&&now-splats[0].t>144000)splats[0].g.scale.setScalar(Math.max(.01,1-(now-splats[0].t-144000)/6000));
-if(!renderer.xr.isPresenting)return;const piles=inLobby?lobbyPiles:mazePiles;
+if(!renderer.xr.isPresenting)return;const piles=inLobby?(window.__btm&&window.__btm.active?[]:lobbyPiles):mazePiles;
 for(let i=0;i<2;i++){swl[i].copy(svw[i]);svw[i].copy(vh[i]).add(rig.position);svv[i].copy(svw[i]).sub(swl[i]).multiplyScalar(1/Math.max(dt,.001));
 const bt=ctl[i].userData.src?.gamepad?.buttons||[],pr=!(armGone&&armGone.i===i)&&camHold!==i&&Math.max(bt[0]?.value||0,bt[1]?.value||0)>.7;
 if(pr&&!held[i]){if(dead<=0)for(const p of piles)if(Math.hypot(svw[i].x-p.x,svw[i].z-p.z)<.8&&svw[i].y<1.1){const m=new THREE.Mesh(sbGeo,sbMat);scene.add(m);held[i]=m;pulse(i);slap(.06);break}}
@@ -879,56 +879,133 @@ m.bc=mkCv(256,68);const lab=planeAt(monRoom,.9,.22,m.bc.t,m.x,.36,PZ-.512,Math.P
 addPoke(lab,256,68,()=>inLobby,()=>actMon(m))});
 refreshMon(false);
 
-// ---------- BE THE MONSTER MULTIPLAYER - COMING SOON door (west wall, below the Monster Mode door) ----------
+// ---------- BE THE MONSTER door (west wall, below the Monster Mode door) ----------
 const csDoor=new THREE.Group();csDoor.position.set(0,0,12.2);lobby.add(csDoor);
 csDoor.add(box(.14,3.3,2.5,LM(0x2a2f3e),.07,1.65,0),box(.06,3,2,BM(0x6a4aa8),.12,1.5,0),box(.1,.3,.26,BM(0xffd84a),.19,1.35,0));
 {const sh=new THREE.Mesh(new THREE.TorusGeometry(.1,.025,8,16,Math.PI),BM(0xffd84a));sh.rotation.y=Math.PI/2;sh.position.set(.19,1.5,0);csDoor.add(sh);
-const dc=mkCv(512,128),x=dc.x;x.fillStyle='#0c1220';x.fillRect(0,0,512,128);x.textAlign='center';x.fillStyle='#fff';x.font='bold 29px '+FONT;x.fillText('BE THE MONSTER MULTIPLAYER',256,48);x.fillStyle='#ffd84a';x.font='bold 50px '+FONT;x.fillText('COMING SOON',256,108);dc.t.needsUpdate=true;
+const dc=mkCv(512,128),x=dc.x;x.fillStyle='#0c1220';x.fillRect(0,0,512,128);x.textAlign='center';x.fillStyle='#fff';x.font='bold 29px '+FONT;x.fillStyle='#ff4f8a';x.font='bold 62px '+FONT;x.fillText('BE THE MONSTER',256,70);x.fillStyle='#ffd84a';x.font='bold 30px '+FONT;x.fillText('VOTE LOBBY',256,112);dc.t.needsUpdate=true;
 planeAt(csDoor,2.6,.65,dc.t,.16,3.45,0,Math.PI/2)}
 let comeT=0;
+
+// ---------- BE THE MONSTER voting lobby (same style as the main lobby; entered through the BE THE MONSTER door) ----------
+const btm=window.__btm={active:false,t:20,run:false,closed:false,my:-1,cool:0,remotes:new Map()};
+const BV=[{n:'INFECTION',c:'#35c26a',d:'#0d2616',h:0x35c26a},{n:'SHAPESHIFTER',c:'#b06aff',d:'#1f1233',h:0xb06aff},{n:'ONE MONSTER',c:'#ff4a4a',d:'#2c1010',h:0xff4a4a}];
+const btmL=new THREE.Group();btmL.visible=false;scene.add(btmL);
+{const bp=(w,h,m,x,y,z,rx,ry)=>{const o=new THREE.Mesh(new THREE.PlaneGeometry(w,h),m);o.position.set(x,y,z);o.rotation.set(rx||0,ry||0,0);btmL.add(o);return o};
+bp(LW,LW,LM(0x222a3a),LW/2,0,LW/2,-Math.PI/2);bp(LW,LW,LM(0xe9edf5,0x303030),LW/2,H,LW/2,Math.PI/2);
+const wm=LM(0x39435a,0x1a2030);bp(LW,H,wm,LW/2,H/2,0);bp(LW,H,wm,LW/2,H/2,LW,0,Math.PI);bp(LW,H,wm,0,H/2,LW/2,0,Math.PI/2);bp(LW,H,wm,LW,H/2,LW/2,0,-Math.PI/2);
+for(const[w,d,x,z]of[[LW,.06,LW/2,.04],[LW,.06,LW/2,LW-.04],[.06,LW,.04,LW/2],[.06,LW,LW-.04,LW/2]]){const dx=w<.1;btmL.add(box(dx?.06:w,.05,dx?LW:.06,BM(0x35e6ff),x,H-.04,z),box(dx?.06:w,.03,dx?LW:.06,BM(0xff4fd8),x,.03,z))}
+for(const x of[3.5,10.5])for(const z of[4,10])btmL.add(box(1.4,.04,1.4,BM(0xffffff),x,H-.03,z));
+// return door (west wall, same spot as the BE THE MONSTER door in the main lobby)
+btmL.add(box(.14,3.3,2.5,LM(0x2a2f3e),.07,1.65,12.2),box(.06,3,2,BM(0x2fbf7a),.12,1.5,12.2),box(.1,.3,.26,BM(0xffd84a),.19,1.35,12.2),box(2.2,.02,2.6,BM(0x1f6b45),1.5,.015,12.2));
+// title sign (east wall)
+const sg=mkCv(768,160),sgx=sg.x;sgx.fillStyle='#0c1220';sgx.fillRect(0,0,768,160);sgx.strokeStyle='#ff4f8a';sgx.lineWidth=6;sgx.strokeRect(6,6,756,148);sgx.textAlign='center';sgx.fillStyle='#ff4f8a';sgx.font='bold 70px '+FONT;sgx.fillText('BE THE MONSTER',384,82);sgx.fillStyle='#ffd84a';sgx.font='bold 34px '+FONT;sgx.fillText('VOTE LOBBY',384,130);sg.t.needsUpdate=true;
+bp(4,.83,new THREE.MeshBasicMaterial({map:sg.t}),LW-.06,2.7,7,0,-Math.PI/2)}
+// vote panels (north wall) + vote pads
+const BP=[],PX=[2.5,7,11.5];
+PX.forEach((px,i)=>{const cv=mkCv(576,352);BP.push(cv);btmL.add(box(3.8,2.4,.06,BM(BV[i].h),px,1.35,.03),box(3.2,.02,1.2,BM(BV[i].h),px,.016,2.3));
+const pm=planeAt(btmL,3.6,2.2,cv.t,px,1.35,.08,0);
+const pk=addPoke(pm,576,352,()=>btm.active&&!btm.closed,()=>vote(i));pk.btm=true});
+// big front timer clock (north wall, above the panels)
+const CK=mkCv(1152,240);btmL.add(box(5.8,1.25,.06,BM(0x35e6ff),7,3.07,.03));planeAt(btmL,5.6,1.17,CK.t,7,3.07,.08,0);
+// return sign (pokeable) over the return door
+const RS=mkCv(512,128),rsx=RS.x;rsx.fillStyle='#0c1220';rsx.fillRect(0,0,512,128);rsx.strokeStyle='#2fbf7a';rsx.lineWidth=6;rsx.strokeRect(5,5,502,118);rsx.textAlign='center';rsx.fillStyle='#7dffb0';rsx.font='bold 40px '+FONT;rsx.fillText('RETURN TO',256,54);rsx.fillText('MAIN LOBBY',256,100);RS.t.needsUpdate=true;
+const rsm=planeAt(btmL,2.6,.65,RS.t,.16,3.45,12.2,Math.PI/2);rsm.position.set(.16,3.45,12.2);
+{const pk=addPoke(rsm,512,128,()=>btm.active&&btm.cool<=0,()=>{toMainFromBtm();return true});pk.btm=true}
+let btmDirty=true,clkT=0,netT=0;
+const btmCounts=()=>{const c=[0,0,0];if(btm.my>=0)c[btm.my]++;btm.remotes.forEach(r=>{if(r.v>=0&&r.v<3)c[r.v]++});return c};
+const btmLeader=()=>{const c=btmCounts(),m=Math.max(...c);if(m===0)return'NO VOTES';const w=c.map((v,i)=>v===m?i:-1).filter(i=>i>=0);return w.length>1?'TIE':BV[w[0]].n};
+function btmSend(on){window.__btmNet&&window.__btmNet({on:on===0?0:1,v:btm.my,t:+btm.t.toFixed(2)})}
+function vote(i){if(btm.closed)return false;if(btm.my===i){msg('You already voted '+BV[i].n+'. Poke another panel to switch.',2);return false}
+btm.my=i;btmDirty=true;btmSend();msg('Voted '+BV[i].n+(btm.t>0?' - you can still switch.':''),2);return true}
+function drawBtmPanels(){const c=btmCounts();BP.forEach((cv,i)=>{const x=cv.x,mine=btm.my===i,V=BV[i];x.fillStyle=V.d;x.fillRect(0,0,576,352);x.strokeStyle=V.c;x.lineWidth=mine?16:6;x.strokeRect(mine?8:3,mine?8:3,mine?560:570,mine?336:346);
+x.textAlign='center';x.fillStyle=V.c;x.font='bold 56px '+FONT;x.fillText(V.n,288,78);
+x.fillStyle='#fff';x.font='bold 150px '+FONT;x.fillText(String(c[i]),288,226);x.fillStyle='#e8eefc';x.font='bold 30px '+FONT;x.fillText(c[i]===1?'VOTE':'VOTES',288,266);
+x.font='bold 30px '+FONT;if(btm.closed){x.fillStyle=btmLeader()===V.n?'#ffd84a':'#8a93a8';x.fillText(btmLeader()===V.n?'WINNER':'VOTING CLOSED',288,318)}
+else if(mine){x.fillStyle='#ffd84a';x.fillText('YOUR VOTE',288,318)}else{x.fillStyle=V.c;x.fillText(btm.my<0?'POKE TO VOTE':'POKE TO SWITCH',288,318)}cv.t.needsUpdate=true})}
+function drawBtmClock(){const x=CK.x,sec=Math.ceil(btm.t),low=btm.t>0&&btm.t<=5,col=btm.closed?'#ff8a8a':low?'#ff6a4a':'#35e6ff';x.fillStyle='#07101c';x.fillRect(0,0,1152,240);
+x.strokeStyle='#1c3350';x.lineWidth=14;x.beginPath();x.arc(150,120,88,0,Math.PI*2);x.stroke();x.strokeStyle=col;x.beginPath();x.arc(150,120,88,-Math.PI/2,-Math.PI/2+Math.PI*2*(btm.t/20));x.stroke();
+x.fillStyle=col;x.font='bold 64px '+FONT;x.textAlign='center';x.fillText(String(sec),150,142);
+x.textAlign='center';x.fillStyle='#7dffb0';x.font='bold 34px '+FONT;x.fillText(btm.closed?'VOTING CLOSED':'VOTING CLOSES IN',640,56);
+if(btm.closed){x.fillStyle='#ffd84a';x.font='bold 96px '+FONT;x.fillText(btmLeader()==='TIE'||btmLeader()==='NO VOTES'?btmLeader():btmLeader(),640,160)}
+else{x.fillStyle=col;x.font='bold 150px monospace';x.fillText('0:'+String(sec).padStart(2,'0'),640,170)}
+x.fillStyle='#1c3350';x.fillRect(300,194,680,20);x.fillStyle=col;x.fillRect(300,194,680*(btm.t/20),20);
+x.textAlign='right';x.fillStyle='#9fb8ff';x.font='bold 30px '+FONT;x.fillText('PLAYERS',1100,80);x.fillStyle='#fff';x.font='bold 84px '+FONT;x.fillText(String(1+btm.remotes.size),1100,170);CK.t.needsUpdate=true}
+function toBtm(){btm.active=true;btm.closed=false;btm.my=-1;btm.remotes.clear();btm.t=20;btm.run=true;btm.cool=1.2;btmDirty=true;clkT=0;netT=0;
+lobby.visible=false;btmL.visible=true;rig.position.set(LW/2,base,LW-3);vel.set(0,0,0);drawBtmPanels();drawBtmClock();btmSend();msg('Be the Monster: poke a panel to vote before the clock runs out.',5)}
+function toMainFromBtm(){btmSend(0);btm.active=false;btm.run=false;btm.remotes.clear();btmL.visible=false;lobby.visible=true;rig.position.set(2.8,base,12.2);vel.set(0,0,0);comeT=2;msg('Back in the main lobby.',3)}
+btm.remote=(nr,d)=>{if(d.on===0){btm.remotes.delete(nr)}else{btm.remotes.set(nr,{v:+d.v,seen:performance.now()});if(btm.active&&typeof d.t==='number'&&d.t<btm.t)btm.t=Math.max(0,d.t)}btmDirty=true};
+btm.drop=nr=>{if(btm.remotes.delete(nr))btmDirty=true};
+btm.update=function(dt,t){btm.cool=Math.max(0,btm.cool-dt);const now=performance.now();
+btm.remotes.forEach((r,k)=>{if(now-r.seen>3500){btm.remotes.delete(k);btmDirty=true}});
+if(btm.run&&!btm.closed){btm.t=Math.max(0,btm.t-dt);if(btm.t<=0){btm.closed=true;btmDirty=true;msg('Voting closed: '+btmLeader(),4)}}
+clkT-=dt;if(clkT<=0){drawBtmClock();clkT=.1}
+if(btmDirty){drawBtmPanels();btmDirty=false}
+netT-=dt;if(netT<=0){btmSend();netT=1}
+if(btm.cool<=0&&head.x<1.3&&head.z>11.2&&head.z<13.4){toMainFromBtm();return}
+if(renderer.xr.isPresenting)runPokes()};
 
 // ---------- 3D Computer (east wall): monitor + pop-out keyboard, ROOM + COLOR tabs ----------
 const pcG=new THREE.Group();lobby.add(pcG);
 {const wood=LM(0x6a4a2a),dark=LM(0x1a1d26),metal=LM(0x8a90a0);
 pcG.add(box(.75,.06,1.9,wood,13.3,.78,7),box(.7,.75,.06,wood,13.3,.375,6.1),box(.7,.75,.06,wood,13.3,.375,7.9),cyl(.05,.07,.3,metal,13.58,.96,7),box(.3,.03,.5,metal,13.45,.825,7),box(.07,.86,1.42,dark,13.58,1.45,7))}
-const PCV=mkCv(1024,640),scr=new THREE.Mesh(new THREE.PlaneGeometry(1.3,.8125),new THREE.MeshBasicMaterial({map:PCV.t}));scr.position.set(13.548,1.45,7);scr.rotation.y=-Math.PI/2;pcG.add(scr);
+const PCV=mkCv(1024,640),scr=new THREE.Mesh(new THREE.PlaneGeometry(1.3,.8125),new THREE.MeshBasicMaterial({map:PCV.t}));scr.position.set(13.536,1.45,7);scr.material.polygonOffset=true;scr.material.polygonOffsetFactor=-2;scr.material.toneMapped=false;scr.rotation.y=-Math.PI/2;pcG.add(scr);
 let pcTab='room',roomBuf='',colBuf=colSaved,pcNote='',kbPressed=null;
+let roomCur=0,colCur=Math.min(2,colBuf.length),histI=-1,roomHist=roomSaved?[roomSaved]:[],blink=true,blinkT=0;
 function drawPC(){const x=PCV.x;x.fillStyle='#07130d';x.fillRect(0,0,1024,640);x.textAlign='left';x.fillStyle='#7dffb0';x.font='bold 40px '+FONT;x.fillText('BACKROOMS TERMINAL',40,64);
 [['room','ROOM',40],['color','COLOR',360]].forEach(([k,l,tx])=>{x.fillStyle=pcTab===k?'#35e6ff':'#16301f';x.fillRect(tx,96,300,64);x.fillStyle=pcTab===k?'#06202a':'#7dffb0';x.font='bold 34px '+FONT;x.textAlign='center';x.fillText(l,tx+150,140)});
 x.textAlign='left';
 if(pcTab==='room'){x.fillStyle='#7dffb0';x.font='26px '+FONT;x.fillText('CURRENT ROOM',40,224);const mp=window.__mp||{};x.fillStyle='#35e6ff';x.font='bold 54px '+FONT;x.fillText(mp.room||'LOBBY',40,284);if(mp.room){x.fillStyle='#ffd84a';x.font='bold 28px '+FONT;x.fillText(mp.n+' PLAYER'+(mp.n===1?'':'S'),460,282)}
 x.fillStyle='#7dffb0';x.font='26px '+FONT;x.fillText('TARGET ROOM CODE  (A-Z, 0-9, MAX 9)',40,350);
-x.fillStyle='#0c2415';x.fillRect(40,368,620,84);x.strokeStyle='#35e6ff';x.lineWidth=3;x.strokeRect(40,368,620,84);x.fillStyle='#fff';x.font='bold 56px monospace';x.fillText(roomBuf+(roomBuf.length<9?'_':''),58,430);
-x.fillStyle='#ffd84a';x.font='26px '+FONT;x.fillText('SAVED TARGET: '+(roomSaved||'(none)'),40,486);x.fillStyle=/^(IN ROOM)/.test(mp.status||'')?'#7dffb0':/^(CAN|ERROR|DISC|TIMED|ROOM)/.test(mp.status||'')?'#ff8a8a':'#35e6ff';x.font='bold 24px '+FONT;x.fillText('NETWORK: '+(mp.status||'OFFLINE'),40,524)}
+x.fillStyle='#0c2415';x.fillRect(40,368,620,84);x.strokeStyle='#35e6ff';x.lineWidth=3;x.strokeRect(40,368,620,84);
+x.fillStyle='#fff';x.font='bold 56px monospace';x.fillText(roomBuf,58,430);const cw=x.measureText(roomBuf.slice(0,roomCur)).width;if(blink){x.fillStyle='#35e6ff';x.fillRect(58+cw,382,4,56)}
+x.textAlign='right';x.fillStyle=roomBuf.length>=9?'#ff8a8a':'#7dffb0';x.font='bold 26px '+FONT;x.fillText(roomBuf.length+'/9',650,350);x.textAlign='left';
+x.fillStyle='#ffd84a';x.font='26px '+FONT;x.fillText('SAVED TARGET: '+(roomSaved||'(none)'),40,486);
+if(roomHist.length){x.fillStyle='#9fb8ff';x.font='22px '+FONT;x.fillText('HISTORY '+(histI>=0?(histI+1)+'/':'-/')+roomHist.length+'   (UP / DOWN to scroll)',40,512)}
+x.fillStyle=/^(IN ROOM)/.test(mp.status||'')?'#7dffb0':/^(CAN|ERROR|DISC|TIMED|ROOM)/.test(mp.status||'')?'#ff8a8a':'#35e6ff';x.font='bold 24px '+FONT;x.fillText('NETWORK: '+(mp.status||'OFFLINE'),40,544)}
 else{x.fillStyle='#7dffb0';x.font='26px '+FONT;x.fillText('FROG COLOR  -  3 DIGITS 0-9  (R G B)',40,224);
-['R','G','B'].forEach((l,i)=>{const cx=40+i*140;x.fillStyle='#0c2415';x.fillRect(cx,250,120,140);x.strokeStyle=colBuf.length===i?'#35e6ff':'#2a6a44';x.lineWidth=3;x.strokeRect(cx,250,120,140);x.fillStyle='#fff';x.font='bold 96px monospace';x.textAlign='center';x.fillText(colBuf[i]||'_',cx+60,350);x.fillStyle='#7dffb0';x.font='bold 24px '+FONT;x.fillText(l,cx+60,418)});
-const code=colBuf.length===3?colBuf:colSaved;x.fillStyle=code?'rgb('+[0,1,2].map(i=>Math.round(+code[i]/9*255)).join(',')+')':'#2f7bff';x.fillRect(740,224,240,200);x.strokeStyle='#fff';x.lineWidth=3;x.strokeRect(740,224,240,200);x.textAlign='center';x.fillStyle='#7dffb0';x.font='22px '+FONT;x.fillText(colBuf.length===3?'PREVIEW':(colSaved?'ACTIVE '+colSaved:'DEFAULT'),860,456);
-x.textAlign='left';x.fillStyle='#ffd84a';x.font='24px '+FONT;x.fillText('ENTER on an empty code resets the color',40,500)}
-x.fillStyle='#ff8a8a';x.font='bold 28px '+FONT;x.textAlign='left';x.fillText(pcNote,40,572);x.fillStyle='#4f8f6a';x.font='22px '+FONT;x.fillText('ENTER = join room / apply     TAB = switch tab     ENTER on empty = leave',40,618);PCV.t.needsUpdate=true}
+['R','G','B'].forEach((l,i)=>{const cx=40+i*140,sel=colCur===i;x.fillStyle=sel?'#12392a':'#0c2415';x.fillRect(cx,250,120,140);x.strokeStyle=sel?'#35e6ff':'#2a6a44';x.lineWidth=sel?6:3;x.strokeRect(cx,250,120,140);x.fillStyle='#fff';x.font='bold 96px monospace';x.textAlign='center';x.fillText(colBuf[i]||'_',cx+60,350);if(sel&&blink){x.fillStyle='#35e6ff';x.fillRect(cx+20,368,80,6)}x.fillStyle='#7dffb0';x.font='bold 24px '+FONT;x.fillText(l,cx+60,418)});
+const pad=colBuf.length?colBuf.padEnd(3,'0'):colSaved,rgb=pad?[0,1,2].map(i=>Math.round(+pad[i]/9*255)):[47,123,255];
+x.fillStyle='rgb('+rgb.join(',')+')';x.fillRect(740,224,240,200);x.strokeStyle='#fff';x.lineWidth=3;x.strokeRect(740,224,240,200);x.textAlign='center';x.fillStyle='#7dffb0';x.font='22px '+FONT;x.fillText(colBuf.length===3?'PREVIEW '+colBuf:(colBuf.length?'EDITING '+pad:(colSaved?'ACTIVE '+colSaved:'DEFAULT')),860,456);x.fillStyle='#9fb8ff';x.font='20px '+FONT;x.fillText('rgb('+rgb.join(', ')+')',860,482);
+x.textAlign='left';x.fillStyle='#ffd84a';x.font='24px '+FONT;x.fillText('LEFT/RIGHT = pick digit   UP/DOWN = change digit',40,500);x.fillText('ENTER on an empty code resets the color',40,532)}
+x.fillStyle='#ff8a8a';x.font='bold 28px '+FONT;x.textAlign='left';x.fillText(pcNote,40,584);x.fillStyle='#4f8f6a';x.font='22px '+FONT;x.fillText('ENTER = join room / apply    TAB = switch tab    ARROWS = move / scroll',40,620);PCV.t.needsUpdate=true}
 window.__pcRedraw=()=>drawPC();
 addPoke(scr,1024,640,()=>inLobby,(x,y)=>{if(y<90||y>170)return false;if(x>=40&&x<=340)pcTab='room';else if(x>=360&&x<=660)pcTab='color';else return false;pcNote='';drawPC();return true});
 // pop-out keyboard
-const KB=mkCv(1024,360),KR=[],U=(1024-24)/11.5;
+const KB=mkCv(1024,450),KR=[],U=(1024-24)/11.5;
 [[0,[...'0123456789'].map(c=>[c,1]).concat([['BACK',1.5]])],[0,[['TAB',1.5]].concat([...'QWERTYUIOP'].map(c=>[c,1]))],[0,[...'ASDFGHJKL'].map(c=>[c,1]).concat([['ENTER',2.5]])],[1.5,[...'ZXCVBNM'].map(c=>[c,1])]].forEach(([off,row],r)=>{let x=12+off*U;row.forEach(([k,w])=>{KR.push({k,x,y:14+r*86,w:w*U-6,h:76});x+=w*U})});
-function drawKB(){const x=KB.x;x.fillStyle='#0d1118';x.fillRect(0,0,1024,360);x.textAlign='center';for(const r of KR){const sp=r.k.length>1;x.fillStyle=kbPressed===r.k?'#35e6ff':sp?'#3a2f55':'#232b3d';x.fillRect(r.x,r.y,r.w,r.h);x.fillStyle=kbPressed===r.k?'#06202a':'#e8eefc';x.font='bold '+(sp?28:40)+'px '+FONT;x.fillText(r.k,r.x+r.w/2,r.y+r.h/2+(sp?10:14))}KB.t.needsUpdate=true}
+[['UP',9.5,3],['LEFT',8.5,4],['DOWN',9.5,4],['RIGHT',10.5,4]].forEach(([k,c,r])=>KR.push({k,arrow:1,x:12+c*U,y:14+r*86,w:U-6,h:76}));
+const ARW={UP:0,RIGHT:Math.PI/2,DOWN:Math.PI,LEFT:-Math.PI/2};
+function drawKB(){const x=KB.x;x.fillStyle='#0d1118';x.fillRect(0,0,1024,450);x.textAlign='center';for(const r of KR){const sp=r.k.length>1&&!r.arrow,pr=kbPressed===r.k,dy=pr?6:0,ch=r.h-6;
+x.fillStyle='#05070b';x.fillRect(r.x,r.y+6,r.w,ch);
+x.fillStyle=pr?'#35e6ff':r.arrow?'#2f4a3a':sp?'#3a2f55':'#232b3d';x.fillRect(r.x,r.y+dy,r.w,ch);
+x.fillStyle=pr?'#06202a':'#e8eefc';
+if(r.arrow){x.save();x.translate(r.x+r.w/2,r.y+dy+ch/2);x.rotate(ARW[r.k]);x.beginPath();x.moveTo(0,-20);x.lineTo(-20,14);x.lineTo(20,14);x.closePath();x.fill();x.restore()}
+else{x.font='bold '+(sp?28:40)+'px '+FONT;x.fillText(r.k,r.x+r.w/2,r.y+dy+ch/2+(sp?10:14))}}KB.t.needsUpdate=true}
 const kbG=new THREE.Group();kbG.rotation.order='YXZ';kbG.rotation.set(-.7,-Math.PI/2,0);kbG.visible=false;pcG.add(kbG);
-kbG.add(box(1.2,.45,.03,LM(0x1a1d26),0,0,-.022));
-const kbM=new THREE.Mesh(new THREE.PlaneGeometry(1.15,.4043),new THREE.MeshBasicMaterial({map:KB.t}));kbG.add(kbM);
+kbG.add(box(1.2,.56,.03,LM(0x1a1d26),0,0,-.022));
+const kbM=new THREE.Mesh(new THREE.PlaneGeometry(1.15,.5054),new THREE.MeshBasicMaterial({map:KB.t}));kbG.add(kbM);
 let popT=0;const REST=new THREE.Vector3(13.2,.86,7),OUT=new THREE.Vector3(12.65,1.02,7);
 function applyCol(code,persist){if(!/^[0-9]{3}$/.test(code))code='';if(persist){colSaved=code;saveM()}tintOn=!!code;
 if(tintOn){tintC.setRGB(+code[0]/9,+code[1]/9,+code[2]/9);BLUE.color.copy(tintC);LIGHT.color.copy(tintC).lerp(new THREE.Color(1,1,1),.45)}else{BLUE.color.setHex(0x2f7bff);LIGHT.color.setHex(0x9cc9ff)}
 dressAll();dressM(selfM)}
-function pcEnter(){if(pcTab==='room'){if(!roomBuf){const mp=window.__mp;if(mp&&mp.room&&window.__leaveRoom){window.__leaveRoom();pcNote='LEAVING ROOM...'}else pcNote='TYPE A ROOM CODE FIRST';return}roomSaved=roomBuf;saveM();pcNote='JOINING ROOM '+roomSaved+'...';msg('Joining room '+roomSaved+'...',3);if(window.__joinRoom)window.__joinRoom(roomSaved);else pcNote='MULTIPLAYER NOT LOADED'}
+function pcEnter(){if(pcTab==='room'){if(!roomBuf){const mp=window.__mp;if(mp&&mp.room&&window.__leaveRoom){window.__leaveRoom();pcNote='LEAVING ROOM...'}else pcNote='TYPE A ROOM CODE FIRST';return}roomSaved=roomBuf;saveM();roomHist=[roomBuf,...roomHist.filter(h=>h!==roomBuf)].slice(0,8);histI=-1;pcNote='JOINING ROOM '+roomSaved+'...';msg('Joining room '+roomSaved+'...',3);if(window.__joinRoom)window.__joinRoom(roomSaved);else pcNote='MULTIPLAYER NOT LOADED'}
 else{if(colBuf===''){applyCol('',true);pcNote='COLOR RESET TO DEFAULT';return}if(colBuf.length<3){pcNote='NEED 3 DIGITS (0-9)';return}applyCol(colBuf,true);pcNote='COLOR APPLIED: '+colBuf}}
-function pressKey(k){kbPressed=k;drawKB();setTimeout(()=>{if(kbPressed===k){kbPressed=null;drawKB()}},120);slap(.12);pcNote='';
-if(k==='TAB')pcTab=pcTab==='room'?'color':'room';
-else if(k==='BACK'){if(pcTab==='room')roomBuf=roomBuf.slice(0,-1);else colBuf=colBuf.slice(0,-1)}
+function arrowKey(k){
+if(pcTab==='room'){if(k==='LEFT')roomCur=Math.max(0,roomCur-1);else if(k==='RIGHT')roomCur=Math.min(roomBuf.length,roomCur+1);
+else if(roomHist.length){histI=k==='UP'?Math.min(roomHist.length-1,histI+1):histI-1;if(histI<0){histI=-1;roomBuf=''}else roomBuf=roomHist[histI];roomCur=roomBuf.length}else pcNote='NO HISTORY YET'}
+else{if(k==='LEFT')colCur=Math.max(0,colCur-1);else if(k==='RIGHT')colCur=Math.min(2,colCur+1);
+else{while(colBuf.length<=colCur)colBuf+='0';const d=+colBuf[colCur],n=k==='UP'?(d+1)%10:(d+9)%10;colBuf=colBuf.slice(0,colCur)+n+colBuf.slice(colCur+1);pcNote='EDITING - PRESS ENTER TO APPLY'}}}
+function pressKey(k){kbPressed=k;drawKB();setTimeout(()=>{if(kbPressed===k){kbPressed=null;drawKB()}},140);slap(.12);pcNote='';
+if(k==='UP'||k==='DOWN'||k==='LEFT'||k==='RIGHT')arrowKey(k);
+else if(k==='TAB')pcTab=pcTab==='room'?'color':'room';
+else if(k==='BACK'){if(pcTab==='room'){if(roomCur>0){roomBuf=roomBuf.slice(0,roomCur-1)+roomBuf.slice(roomCur);roomCur--}}else{colBuf=colBuf.slice(0,-1);colCur=Math.min(2,colBuf.length)}}
 else if(k==='ENTER')pcEnter();
-else if(pcTab==='room'){if(roomBuf.length<9)roomBuf+=k;else pcNote='MAX 9 CHARACTERS'}
-else if(/[0-9]/.test(k)){if(colBuf.length<3){colBuf+=k;if(colBuf.length===3){applyCol(colBuf,true);pcNote='COLOR APPLIED: '+colBuf}}else pcNote='3 DIGITS ONLY'}
+else if(pcTab==='room'){if(roomBuf.length<9){roomBuf=roomBuf.slice(0,roomCur)+k+roomBuf.slice(roomCur);roomCur++;histI=-1}else pcNote='MAX 9 CHARACTERS'}
+else if(/[0-9]/.test(k)){if(colBuf.length<3){colBuf+=k;colCur=Math.min(2,colBuf.length);if(colBuf.length===3){applyCol(colBuf,true);pcNote='COLOR APPLIED: '+colBuf}}else pcNote='3 DIGITS ONLY - USE ARROWS TO EDIT'}
 else pcNote='COLOR CODE: DIGITS 0-9 ONLY';
-drawPC()}
-addPoke(kbM,1024,360,()=>inLobby&&popT>.9,(x,y)=>{const r=KR.find(r=>x>=r.x&&x<=r.x+r.w+6&&y>=r.y&&y<=r.y+r.h+10);if(!r)return false;pressKey(r.k);return true});
+blink=true;blinkT=0;drawPC()}
+addPoke(kbM,1024,450,()=>inLobby&&popT>.9,(x,y)=>{const r=KR.find(r=>x>=r.x&&x<=r.x+r.w+6&&y>=r.y&&y<=r.y+r.h+10);if(!r)return false;pressKey(r.k);return true});
 
 // ---------- frog color (skin + belly + body; re-applied after outfit changes) ----------
 let tintOn=false;const tintC=new THREE.Color();
@@ -945,18 +1022,25 @@ startMonster=function(){_sM();const sk=monEq==='skeleton';spdMul=sk?2.4:1.2;bone
 const _v=new THREE.Vector3(),_a=new THREE.Vector3(OUT.x,0,OUT.z);
 const _lu=lobbyUpdate;
 lobbyUpdate=function(dt,t){_lu(dt,t);if(inLobby)monUpdate(dt)};
+const _tip=[new THREE.Vector3(),new THREE.Vector3()],fcd=[0,0],_hc=new THREE.Vector3(),_cq=new THREE.Quaternion(),_cp=new THREE.Vector3(),_cs=new THREE.Vector3();
+// Fingertip point (index finger only): tracked-hand index-finger-tip joint if present, else a point ~7cm ahead of the controller tip. Same arm scaling as the rest of the game.
+function fingertip(i){const t=_tip[i];let j=null;try{const h=renderer.xr.getHand(i);if(h){if(!h.parent)rig.add(h);const jt=h.joints&&h.joints['index-finger-tip'];if(jt&&jt.visible)j=jt}}catch(e){}
+if(j)t.copy(j.position);else{ctl[i].matrix.decompose(_cp,_cq,_cs);t.set(0,0,-.07).applyQuaternion(_cq).add(_cp)}
+_hc.setFromMatrixPosition(camera.matrix);t.sub(_hc).multiplyScalar(ARM).add(_hc)}
 function monUpdate(dt){comeT=Math.max(0,comeT-dt);
-if(head.x<1.3&&head.z>11.2&&head.z<13.4&&comeT<=0){msg('Be the Monster Multiplayer is coming soon!',3.5);comeT=4}
+if(head.x<1.3&&head.z>11.2&&head.z<13.4&&comeT<=0){toBtm();comeT=1.5;return}
+blinkT+=dt;if(blinkT>.4){blinkT=0;blink=!blink;if(Math.hypot(head.x-13,head.z-7)<9)drawPC()}
 const near=Math.hypot(head.x-13,head.z-7)<3.2;popT=Math.min(1,Math.max(0,popT+(near?dt*3:-dt*3)));const e=popT*popT*(3-2*popT);
 kbG.position.lerpVectors(REST,OUT,e);kbG.scale.setScalar(.05+.95*e);kbG.visible=popT>.02;
-if(!renderer.xr.isPresenting)return;
-for(const p of pokes){if(!p.en())continue;p.m.updateWorldMatrix(true,false);const pw=p.m.geometry.parameters.width,ph=p.m.geometry.parameters.height;
-for(let i=0;i<2;i++){_v.copy(vh[i]).add(rig.position);p.m.worldToLocal(_v);
-if(Math.abs(_v.x)<pw/2&&Math.abs(_v.y)<ph/2){if(_v.z>.1)p.armed[i]=true;else if(_v.z<.03&&_v.z>-.15&&p.armed[i]){p.armed[i]=false;if(p.f((_v.x/pw+.5)*p.W,(.5-_v.y/ph)*p.H))pulse(i)}}else p.armed[i]=true}}}
+if(renderer.xr.isPresenting)runPokes()}
+function runPokes(){const nowT=performance.now();for(let i=0;i<2;i++)fingertip(i);
+for(const p of pokes){if(!p.en()||!!p.btm!==btm.active)continue;p.m.updateWorldMatrix(true,false);const pw=p.m.geometry.parameters.width,ph=p.m.geometry.parameters.height;
+for(let i=0;i<2;i++){_v.copy(_tip[i]).add(rig.position);p.m.worldToLocal(_v);
+if(Math.abs(_v.x)<pw/2&&Math.abs(_v.y)<ph/2){if(_v.z>.06)p.armed[i]=true;else if(_v.z<.03&&_v.z>-.15&&p.armed[i]&&nowT>=fcd[i]){p.armed[i]=false;fcd[i]=nowT+320;if(p.f((_v.x/pw+.5)*p.W,(.5-_v.y/ph)*p.H))pulse(i)}}else p.armed[i]=true}}}
 {const rc2=new THREE.Raycaster(),m2=new THREE.Vector2();let d2=null;
 renderer.domElement.addEventListener('pointerdown',e=>{d2=[e.clientX,e.clientY]});
-renderer.domElement.addEventListener('pointerup',e=>{if(!d2||!inLobby||renderer.xr.isPresenting)return;if(Math.hypot(e.clientX-d2[0],e.clientY-d2[1])>5)return;
-m2.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);rc2.setFromCamera(m2,camera);const on=pokes.filter(p=>p.en()),h=rc2.intersectObjects(on.map(p=>p.m))[0];
+let dcd=0;renderer.domElement.addEventListener('pointerup',e=>{if(!d2||!inLobby||renderer.xr.isPresenting)return;if(performance.now()<dcd)return;dcd=performance.now()+220;if(Math.hypot(e.clientX-d2[0],e.clientY-d2[1])>5)return;
+m2.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);rc2.setFromCamera(m2,camera);const on=pokes.filter(p=>p.en()&&!!p.btm===btm.active),h=rc2.intersectObjects(on.map(p=>p.m))[0];
 if(h&&h.uv){const p=on.find(p=>p.m===h.object);if(p&&p.f(h.uv.x*p.W,(1-h.uv.y)*p.H)&&navigator.vibrate)navigator.vibrate(14)}})}
 drawPC();drawKB();
 
@@ -965,7 +1049,7 @@ window.__myCol=()=>colSaved;
 window.__verifyLobby=function(){lobby.updateMatrixWorld(true);
 const vis=o=>{for(;o;o=o.parent)if(!o.visible)return false;return true},bx=new THREE.Box3(),c=new THREE.Vector3(),fix=o=>{bx.setFromObject(o).getCenter(c);const nx=Math.min(LW-.7,Math.max(.7,c.x)),nz=Math.min(LW-.7,Math.max(.7,c.z));if(nx!==c.x||nz!==c.z){o.position.x+=nx-c.x;o.position.z+=nz-c.z;lobby.updateMatrixWorld(true)}};
 fix(monRoom);fix(pcG);
-const rows=[['Monster Room',monRoom,null],['Coming Soon Door',csDoor,[1,12.2]],['3D Computer',pcG,null]].map(([n,o,tz])=>{bx.setFromObject(o).getCenter(c);const px_=tz?tz[0]:c.x,pz_=tz?tz[1]:c.z;return{object:n,x:+c.x.toFixed(2),y:+c.y.toFixed(2),z:+c.z.toFixed(2),visible:vis(o),inWalkableBounds:inB(px_,pz_),note:tz?'wall-mounted; touch zone at x<1.3, z 11.2-13.4':''}});
+const rows=[['Monster Room',monRoom,null],['Be The Monster Door',csDoor,[1,12.2]],['3D Computer',pcG,null]].map(([n,o,tz])=>{bx.setFromObject(o).getCenter(c);const px_=tz?tz[0]:c.x,pz_=tz?tz[1]:c.z;return{object:n,x:+c.x.toFixed(2),y:+c.y.toFixed(2),z:+c.z.toFixed(2),visible:vis(o),inWalkableBounds:inB(px_,pz_),note:tz?'wall-mounted; touch zone at x<1.3, z 11.2-13.4':''}});
 console.log('[Lobby placement] walkable bounds x,z in [0.3, '+(LW-.3)+']');console.table(rows);window.__lobbyPlacement=rows;return rows};
 })();
 // ===== ADDED: Photon Realtime multiplayer (lobby rooms via the computer's ROOM tab) =====
@@ -999,8 +1083,8 @@ lbc.onJoinRoom=function(){const room=lbc.myRoom();mp.room=room?room.name:want;cl
 const acts=lbc.myRoomActors()||{};for(const k in acts){const nr=+k;if(nr!==myNr())mkRemote(nr)}
 recount();sendNow=true;setStatus('IN ROOM '+mp.room);msg('Joined room '+mp.room+' ('+mp.n+' player'+(mp.n===1?'':'s')+')',4)};
 lbc.onActorJoin=function(a){if(a.actorNr!==myNr()&&!remotes.has(a.actorNr)){mkRemote(a.actorNr);recount();sendNow=true;msg('Player '+a.actorNr+' joined.',2.5)}};
-lbc.onActorLeave=function(a){if(remotes.has(a.actorNr)){dropRemote(a.actorNr);recount();msg('Player '+a.actorNr+' left.',2.5)}};
-lbc.onEvent=function(code,data,nr){if(code!==EV_STATE||!data||nr===myNr())return;const r=remotes.get(nr)||mkRemote(nr);
+lbc.onActorLeave=function(a){window.__btm&&window.__btm.drop(a.actorNr);if(remotes.has(a.actorNr)){dropRemote(a.actorNr);recount();msg('Player '+a.actorNr+' left.',2.5)}};
+lbc.onEvent=function(code,data,nr){if(code===2&&data&&nr!==myNr()){window.__btm&&window.__btm.remote(nr,data);return}if(code!==EV_STATE||!data||nr===myNr())return;const r=remotes.get(nr)||mkRemote(nr);
 if(data.l===0){r.seen=false;r.f.root.visible=false;return}
 r.tx=+data.x||0;r.tz=+data.z||0;r.ty=+data.y||1.6;r.tr=+data.r||0;if(!r.seen){r.seen=true;r.f.root.position.set(r.tx,0,r.tz);r.f.root.rotation.y=r.tr}
 if((data.c||'')!==r.col)applyCol(r,String(data.c||''));recount()};
@@ -1014,11 +1098,12 @@ window.__joinRoom=function(code){want=code;
 if(!lbc||BAD.indexOf(lbc.state())>=0){connect();return}
 if(lbc.isJoinedToRoom()){if(mp.room===code){setStatus('IN ROOM '+code);return}lbc.leaveRoom();setStatus('SWITCHING ROOM...');return}
 if(lbc.isInLobby()||lbc.isConnectedToMaster())joinWanted();else setStatus('CONNECTING...')};
+window.__btmNet=function(d){if(lbc&&inRoom&&lbc.isJoinedToRoom())lbc.raiseEvent(2,d,{receivers:PH.LoadBalancing.Constants.ReceiverGroup.Others})};
 window.__leaveRoom=function(){want='';if(lbc&&lbc.isJoinedToRoom())lbc.leaveRoom();setStatus('LEFT ROOM')};
 // send my state ~10x/sec; tell others when I leave the lobby
 const fw=new THREE.Vector3();
 setInterval(()=>{if(!lbc||!inRoom||!lbc.isJoinedToRoom())return;const now=performance.now();
-if(inLobby){camera.getWorldDirection(fw);lbc.raiseEvent(EV_STATE,{x:+head.x.toFixed(2),y:+head.y.toFixed(2),z:+head.z.toFixed(2),r:+Math.atan2(fw.x,fw.z).toFixed(2),c:window.__myCol?window.__myCol():'',l:1},{receivers:PH.LoadBalancing.Constants.ReceiverGroup.Others});wasLobby=true;sendNow=false}
+if(inLobby&&!(window.__btm&&window.__btm.active)){camera.getWorldDirection(fw);lbc.raiseEvent(EV_STATE,{x:+head.x.toFixed(2),y:+head.y.toFixed(2),z:+head.z.toFixed(2),r:+Math.atan2(fw.x,fw.z).toFixed(2),c:window.__myCol?window.__myCol():'',l:1},{receivers:PH.LoadBalancing.Constants.ReceiverGroup.Others});wasLobby=true;sendNow=false}
 else if(wasLobby||now-lastAway>1500){lbc.raiseEvent(EV_STATE,{l:0},{receivers:PH.LoadBalancing.Constants.ReceiverGroup.Others});wasLobby=false;lastAway=now}},100);
 // smooth + show remote frogs while I'm in the lobby
 const _lu3=lobbyUpdate;
@@ -1088,7 +1173,7 @@ if(droneG)droneG.gain.value=Math.pow(Math.max(0,1-d/20),2)*.25*(.5+.5*chaseMix)}
 const clock=new THREE.Clock();let flickT=0;
 function frame(){const dt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime;
 if(running){move(dt);avatar();snowUpdate(dt);exitHold(dt);botsUpdate(dt,t);monsUpdate2(dt,t);camUpdate(dt,t);lock=Math.max(0,lock-dt);
-if(flagCloth)flagCloth.rotation.y=Math.sin(t*3)*.35;if(inLobby)lobbyUpdate(dt,t);else if(mode==='survivor'&&Math.hypot(head.x-exitPos.x,head.z-exitPos.z)<1.3&&lock<=0)win();
+if(flagCloth)flagCloth.rotation.y=Math.sin(t*3)*.35;if(inLobby){if(window.__btm&&window.__btm.active)window.__btm.update(dt,t);else lobbyUpdate(dt,t)}else if(mode==='survivor'&&Math.hypot(head.x-exitPos.x,head.z-exitPos.z)<1.3&&lock<=0)win();
 flickT-=dt;if(flickT<=0){flickMat.color.setHex(Math.random()<.5?0x4a4222:0xfff4b8);flickT=Math.random()<.1?.5:.08}
 scene.background.copy(calm).lerp(hot,chaseMix*.6);
 flash=Math.max(0,flash-dt*.7);grabUpdate(dt);armUpdate(dt);deadUpdate(dt);const bl=dead>0||fb>0;red.material.color.setHex(bl?0:0xaa0000);const o=bl?fb:Math.max(flash,chaseMix*.08);red.material.opacity=o;red.visible=o>.01;
@@ -1100,7 +1185,7 @@ const ui=document.getElementById('ui'),st=document.getElementById('st'),vrBtn=do
 if(navigator.xr)navigator.xr.isSessionSupported('immersive-vr').then(ok=>{if(!ok){vrBtn.disabled=true;st.textContent='No VR headset detected. Open this page in your headset browser, or preview with the keyboard (WASD, drag to look, C to crouch, Shift to run).'}});
 else{vrBtn.disabled=true;st.textContent='WebXR is not available here. Open this page in your headset browser, or preview with the keyboard (WASD, drag to look, C to crouch, Shift to run).'}
 vrBtn.onclick=async()=>{initAudio();
-try{const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor']});
+try{const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor','hand-tracking']});
 s.addEventListener('end',()=>{running=false;base=0;rig.position.y=0;ui.style.display='flex';camera.position.set(0,1.6,0);camera.rotation.set(0,0,0)});
 await renderer.xr.setSession(s);base=(s.enabledFeatures&&!s.enabledFeatures.includes('local-floor'))?1.6:0;resetPlayer();ui.style.display='none';running=true;msg('Floor off? In the lobby, hands on floor + squeeze both grips.',7)}
 catch(e){st.textContent='Could not start VR: '+e.message}};
