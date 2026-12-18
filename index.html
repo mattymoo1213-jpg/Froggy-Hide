@@ -217,8 +217,8 @@ if(!o.length){st.pop();continue}
 const[a,b]=o[rnd(o.length)];grid[z+b/2][x+a/2]=0;grid[z+b][x+a]=0;st.push([x+a,z+b])}
 for(let i=0;i<40;i++){const x=1+rnd(N-2),z=1+rnd(N-2);if((x+z)&1)grid[z][x]=0}
 for(let i=0;i<3;i++){const x=3+2*rnd(7),z=3+2*rnd(7);for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)grid[z+b][x+a]=0}}}carve();
-const wall=(x,z)=>{if(inLobby)return x<.3||z<.3||x>LW-.3||z>LW-.3;const a=cell(x),b=cell(z);return a<0||b<0||a>=N||b>=N||grid[b][a]===1};
-const solid=(x,y,z)=>y<REACH||y>H||wall(x,z);
+const wall=(x,z)=>{if(inLobby)return x<.3||z<.3||x>LW-.3||z>LW-.3;if(window.__forest&&window.__forest.on)return window.__forest.wall(x,z);const a=cell(x),b=cell(z);return a<0||b<0||a>=N||b>=N||grid[b][a]===1};
+const solid=(x,y,z)=>y<REACH||(y>H&&!(window.__forest&&window.__forest.on))||wall(x,z);
 const blocked=(x,z)=>wall(x-.22,z-.22)||wall(x+.22,z-.22)||wall(x-.22,z+.22)||wall(x+.22,z+.22);
 function lineClear(x0,z0,x1,z1){const d=Math.hypot(x1-x0,z1-z0),n=Math.ceil(d/.5);for(let i=1;i<n;i++){const t=i/n;if(wall(x0+(x1-x0)*t,z0+(z1-z0)*t))return false}return true}
 function dfield(sx,sz){const d=new Int16Array(N*N).fill(-1),q=[sx+sz*N];d[q[0]]=0;
@@ -488,7 +488,7 @@ function pickHint(m){const ax=Math.random()<.5,mid=N/2,side=(ax?cell(head.x):cel
 function guess(m){const pv=m.pv||{x:0,z:0},[x,z]=snap(cell(ctr(m.last.x)+pv.x*2.5),cell(ctr(m.last.z)+pv.z*2.5));m.tgt.x=x;m.tgt.z=z}
 function pickFar(m){return pickHint(m);let best=null,bd=-1;for(let i=0;i<6;i++){const c=opens[rnd(opens.length)];let md=99;for(const o of mons)if(o!==m)md=Math.min(md,Math.hypot(ctr(c[0])-o.root.position.x,ctr(c[1])-o.root.position.z));if(md>bd){bd=md;best=c}}m.tgt.x=best[0];m.tgt.z=best[1]}
 function monsUpdate2(dt,t){dust.position.set(Math.round(head.x/14)*14,0,Math.round(head.z/14)*14);
-if(inLobby||mode==='monster'){chaseMix*=.9;noises.length=0;return}
+if(inLobby||mode==='monster'||mode==='forest'){chaseMix*=.9;noises.length=0;return}
 const pvx=Math.max(-10,Math.min(10,(head.x-lh.x)/Math.max(dt,.001))),pvz=Math.max(-10,Math.min(10,(head.z-lh.z)/Math.max(dt,.001)));lh.copy(head);
 stepT-=dt;if(speed>2.5&&stepT<=0){stepT=.5;noise(head.x,head.z,4+Math.min(9,speed*1.2))}
 if(ac){const L=ac.listener;camera.getWorldDirection(vf);if(L.positionX){L.positionX.value=head.x;L.positionY.value=head.y;L.positionZ.value=head.z;L.forwardX.value=vf.x;L.forwardY.value=vf.y;L.forwardZ.value=vf.z;L.upX.value=0;L.upY.value=1;L.upZ.value=0}else{L.setPosition(head.x,head.y,head.z);L.setOrientation(vf.x,vf.y,vf.z,0,1,0)}}
@@ -554,7 +554,7 @@ for(let k=0;k<4;k++){const s=new THREE.Mesh(new THREE.CircleGeometry(.04+Math.ra
 g.position.copy(p).addScaledVector(n,.02);g.lookAt(p.x+n.x,p.y+n.y,p.z+n.z);g.rotateZ(Math.random()*6.28);scene.add(g);splats.push({g,t:performance.now()});if(splats.length>80)scene.remove(splats.shift().g)}
 function snowUpdate(dt){const now=performance.now();while(splats.length&&now-splats[0].t>150000)scene.remove(splats.shift().g);
 if(splats.length&&now-splats[0].t>144000)splats[0].g.scale.setScalar(Math.max(.01,1-(now-splats[0].t-144000)/6000));
-if(!renderer.xr.isPresenting)return;const piles=inLobby?(window.__btm&&window.__btm.active?[]:lobbyPiles):mazePiles;
+if(!renderer.xr.isPresenting)return;const piles=inLobby?(window.__btm&&window.__btm.active?[]:lobbyPiles):(window.__forest&&window.__forest.on?[]:mazePiles);
 for(let i=0;i<2;i++){swl[i].copy(svw[i]);svw[i].copy(vh[i]).add(rig.position);svv[i].copy(svw[i]).sub(swl[i]).multiplyScalar(1/Math.max(dt,.001));
 const bt=ctl[i].userData.src?.gamepad?.buttons||[],pr=!(armGone&&armGone.i===i)&&camHold!==i&&Math.max(bt[0]?.value||0,bt[1]?.value||0)>.7;
 if(pr&&!held[i]){if(dead<=0)for(const p of piles)if(Math.hypot(svw[i].x-p.x,svw[i].z-p.z)<.8&&svw[i].y<1.1){const m=new THREE.Mesh(sbGeo,sbMat);scene.add(m);held[i]=m;pulse(i);slap(.06);break}}
@@ -921,29 +921,89 @@ btm.my=i;btmDirty=true;btmSend();msg('Voted '+BV[i].n+(btm.t>0?' - you can still
 function drawBtmPanels(){const c=btmCounts();BP.forEach((cv,i)=>{const x=cv.x,mine=btm.my===i,V=BV[i];x.fillStyle=V.d;x.fillRect(0,0,576,352);x.strokeStyle=V.c;x.lineWidth=mine?16:6;x.strokeRect(mine?8:3,mine?8:3,mine?560:570,mine?336:346);
 x.textAlign='center';x.fillStyle=V.c;x.font='bold 56px '+FONT;x.fillText(V.n,288,78);
 x.fillStyle='#fff';x.font='bold 150px '+FONT;x.fillText(String(c[i]),288,226);x.fillStyle='#e8eefc';x.font='bold 30px '+FONT;x.fillText(c[i]===1?'VOTE':'VOTES',288,266);
-x.font='bold 30px '+FONT;if(btm.closed){x.fillStyle=btmLeader()===V.n?'#ffd84a':'#8a93a8';x.fillText(btmLeader()===V.n?'WINNER':'VOTING CLOSED',288,318)}
+x.font='bold 30px '+FONT;if(btm.closed){const wn=btm.result||btmLeader();x.fillStyle=wn===V.n?'#ffd84a':'#8a93a8';x.fillText(wn===V.n?'WINNER':'VOTING CLOSED',288,318)}
 else if(mine){x.fillStyle='#ffd84a';x.fillText('YOUR VOTE',288,318)}else{x.fillStyle=V.c;x.fillText(btm.my<0?'POKE TO VOTE':'POKE TO SWITCH',288,318)}cv.t.needsUpdate=true})}
 function drawBtmClock(){const x=CK.x,sec=Math.ceil(btm.t),low=btm.t>0&&btm.t<=5,col=btm.closed?'#ff8a8a':low?'#ff6a4a':'#35e6ff';x.fillStyle='#07101c';x.fillRect(0,0,1152,240);
 x.strokeStyle='#1c3350';x.lineWidth=14;x.beginPath();x.arc(150,120,88,0,Math.PI*2);x.stroke();x.strokeStyle=col;x.beginPath();x.arc(150,120,88,-Math.PI/2,-Math.PI/2+Math.PI*2*(btm.t/20));x.stroke();
 x.fillStyle=col;x.font='bold 64px '+FONT;x.textAlign='center';x.fillText(String(sec),150,142);
 x.textAlign='center';x.fillStyle='#7dffb0';x.font='bold 34px '+FONT;x.fillText(btm.closed?'VOTING CLOSED':'VOTING CLOSES IN',640,56);
-if(btm.closed){x.fillStyle='#ffd84a';x.font='bold 96px '+FONT;x.fillText(btmLeader()==='TIE'||btmLeader()==='NO VOTES'?btmLeader():btmLeader(),640,160)}
+if(btm.closed){x.fillStyle='#ffd84a';x.font='bold 96px '+FONT;x.fillText(btm.result||btmLeader(),640,160)}
 else{x.fillStyle=col;x.font='bold 150px monospace';x.fillText('0:'+String(sec).padStart(2,'0'),640,170)}
 x.fillStyle='#1c3350';x.fillRect(300,194,680,20);x.fillStyle=col;x.fillRect(300,194,680*(btm.t/20),20);
 x.textAlign='right';x.fillStyle='#9fb8ff';x.font='bold 30px '+FONT;x.fillText('PLAYERS',1100,80);x.fillStyle='#fff';x.font='bold 84px '+FONT;x.fillText(String(1+btm.remotes.size),1100,170);CK.t.needsUpdate=true}
-function toBtm(){btm.active=true;btm.closed=false;btm.my=-1;btm.remotes.clear();btm.t=20;btm.run=true;btm.cool=1.2;btmDirty=true;clkT=0;netT=0;
+function toBtm(){btm.active=true;btm.closed=false;btm.my=-1;btm.result=null;btm.waitGo=0;btm.remotes.clear();btm.t=20;btm.run=true;btm.cool=1.2;btmDirty=true;clkT=0;netT=0;
 lobby.visible=false;btmL.visible=true;rig.position.set(LW/2,base,LW-3);vel.set(0,0,0);drawBtmPanels();drawBtmClock();btmSend();msg('Be the Monster: poke a panel to vote before the clock runs out.',5)}
 function toMainFromBtm(){btmSend(0);btm.active=false;btm.run=false;btm.remotes.clear();btmL.visible=false;lobby.visible=true;rig.position.set(2.8,base,12.2);vel.set(0,0,0);comeT=2;msg('Back in the main lobby.',3)}
-btm.remote=(nr,d)=>{if(d.on===0){btm.remotes.delete(nr)}else{btm.remotes.set(nr,{v:+d.v,seen:performance.now()});if(btm.active&&typeof d.t==='number'&&d.t<btm.t)btm.t=Math.max(0,d.t)}btmDirty=true};
+btm.remote=(nr,d)=>{if(d.go){if(btm.active&&!fst.on){btm.result=BV[+d.mode|0].n;startMatch(d)}return}if(d.on===0){btm.remotes.delete(nr)}else{btm.remotes.set(nr,{v:+d.v,seen:performance.now()});if(btm.active&&typeof d.t==='number'&&d.t<btm.t)btm.t=Math.max(0,d.t)}btmDirty=true};
 btm.drop=nr=>{if(btm.remotes.delete(nr))btmDirty=true};
 btm.update=function(dt,t){btm.cool=Math.max(0,btm.cool-dt);const now=performance.now();
 btm.remotes.forEach((r,k)=>{if(now-r.seen>3500){btm.remotes.delete(k);btmDirty=true}});
-if(btm.run&&!btm.closed){btm.t=Math.max(0,btm.t-dt);if(btm.t<=0){btm.closed=true;btmDirty=true;msg('Voting closed: '+btmLeader(),4)}}
+if(btm.run&&!btm.closed){btm.t=Math.max(0,btm.t-dt);if(btm.t<=0)btmClose()}
+if(btm.waitGo>0){btm.waitGo-=dt;if(btm.waitGo<=0&&btm.active&&!fst.on)startMatch(pickMatch())}
+if(!btm.active)return;
 clkT-=dt;if(clkT<=0){drawBtmClock();clkT=.1}
 if(btmDirty){drawBtmPanels();btmDirty=false}
 netT-=dt;if(netT<=0){btmSend();netT=1}
 if(btm.cool<=0&&head.x<1.3&&head.z>11.2&&head.z<13.4){toMainFromBtm();return}
 if(renderer.xr.isPresenting)runPokes()};
+
+// ---------- Dark Foggy Forest match (launched when the Be the Monster vote ends) ----------
+const fst=window.__forest={on:false,t:0,mon:false,mode:0,cells:{},saved:null};
+const btmMe=()=>window.__btmMe?window.__btmMe():-1;
+const btmIds=()=>[...new Set([btmMe(),...btm.remotes.keys()])].sort((a,b)=>a-b);
+// tally at 0s; ties are broken at random among the tied modes. One random player is the monster.
+function pickMatch(){const c=btmCounts(),m=Math.max(...c),tied=c.map((v,i)=>v===m?i:-1).filter(i=>i>=0),ids=btmIds();
+return{go:1,mode:tied[Math.floor(Math.random()*tied.length)],mon:String(ids[Math.floor(Math.random()*ids.length)]),ids:ids.join(','),seed:Math.floor(Math.random()*1e9)}}
+function btmClose(){btm.closed=true;btmDirty=true;
+if(btmIds()[0]===btmMe()){const go=pickMatch();btm.result=BV[go.mode].n;btmDirty=true;window.__btmNet&&window.__btmNet(go);startMatch(go)}
+else{btm.waitGo=1.8;msg('Voting closed - the match is starting...',3)}}
+const FW=64,FSP={x:12,z:32},MSP={x:52,z:32},CSP={x:32,z:32};
+const forestG=new THREE.Group();forestG.visible=false;scene.add(forestG);
+{const gt=tex(256,256,(g,w,h)=>{g.fillStyle='#16200f';g.fillRect(0,0,w,h);for(let i=0;i<900;i++){g.fillStyle=Math.random()<.5?'#1d2b14':'#0f170b';g.fillRect(Math.random()*w,Math.random()*h,2+Math.random()*3,2+Math.random()*3)}for(let i=0;i<40;i++){g.fillStyle='rgba(60,40,20,.35)';g.beginPath();g.arc(Math.random()*w,Math.random()*h,2+Math.random()*5,0,7);g.fill()}},22,22);
+const gr=new THREE.Mesh(new THREE.PlaneGeometry(FW+60,FW+60),new THREE.MeshLambertMaterial({map:gt}));gr.rotation.x=-Math.PI/2;gr.position.set(FW/2,0,FW/2);forestG.add(gr)}
+const gTrunk=new THREE.CylinderGeometry(.75,1,1,7),gCone=new THREE.ConeGeometry(1,1,8);gTrunk.translate(0,.5,0);gCone.translate(0,.5,0);
+const fMat=new THREE.MeshLambertMaterial({color:0xffffff});let treeMeshes=[];
+function buildForest(seed){treeMeshes.forEach(m=>{forestG.remove(m);m.dispose()});treeMeshes=[];fst.cells={};
+let a=seed>>>0;const R=()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296};
+const T=[],clear=(x,z)=>[FSP,MSP,CSP].every(q=>Math.hypot(x-q.x,z-q.z)>4.5);
+for(let d=1;d<FW;d+=2.2)[[d,.9],[d,FW-.9],[.9,d],[FW-.9,d]].forEach(([x,z])=>{if(clear(x,z))T.push([x,z,.3+R()*.2])});
+for(let i=0;i<600&&T.length<340;i++){const x=2+R()*(FW-4),z=2+R()*(FW-4);if(!clear(x,z))continue;let ok=true;for(const q of T)if(Math.hypot(x-q[0],z-q[1])<2.6){ok=false;break}if(ok)T.push([x,z,.28+R()*.22])}
+const n=T.length,tr=new THREE.InstancedMesh(gTrunk,fMat,n),c1=new THREE.InstancedMesh(gCone,fMat,n),c2=new THREE.InstancedMesh(gCone,fMat,n),d=new THREE.Object3D(),col=new THREE.Color();
+T.forEach(([x,z,r],i)=>{const ht=7+R()*5,v=.55+R()*.45;
+d.position.set(x,0,z);d.rotation.set(0,R()*6.28,0);d.scale.set(r,ht,r);d.updateMatrix();tr.setMatrixAt(i,d.matrix);tr.setColorAt(i,col.setRGB(.2*v,.13*v,.08*v));
+const cr=2+R()*.9;d.position.y=ht*.28;d.scale.set(cr,ht*.55,cr);d.updateMatrix();c1.setMatrixAt(i,d.matrix);c1.setColorAt(i,col.setRGB(.05*v,.16*v,.08*v));
+d.position.y=ht*.58;d.scale.set(cr*.7,ht*.4,cr*.7);d.updateMatrix();c2.setMatrixAt(i,d.matrix);c2.setColorAt(i,col.setRGB(.06*v,.19*v,.1*v));
+const k=((x/4)|0)*64+((z/4)|0);(fst.cells[k]=fst.cells[k]||[]).push([x,z,r+.25])});
+[tr,c1,c2].forEach(m=>{m.instanceMatrix.needsUpdate=true;m.instanceColor.needsUpdate=true;m.frustumCulled=false;forestG.add(m);treeMeshes.push(m)})}
+fst.wall=(x,z)=>{if(x<.3||z<.3||x>FW-.3||z>FW-.3)return true;const cx=(x/4)|0,cz=(z/4)|0;
+for(let i=cx-1;i<=cx+1;i++)for(let j=cz-1;j<=cz+1;j++){const l=fst.cells[i*64+j];if(l)for(const q of l){const dx=x-q[0],dz=z-q[1];if(dx*dx+dz*dz<q[2]*q[2])return true}}return false};
+// visible 4-minute match clock (attached to the view)
+const FC=mkCv(256,96),fclk=new THREE.Mesh(new THREE.PlaneGeometry(.5,.1875),new THREE.MeshBasicMaterial({map:FC.t,transparent:true,depthTest:false,fog:false}));
+fclk.position.set(0,.3,-1);fclk.renderOrder=999;fclk.visible=false;camera.add(fclk);let fsec=-1;
+function drawFClock(){const x=FC.x,sc=Math.ceil(fst.t),low=sc<=30;x.clearRect(0,0,256,96);x.fillStyle='rgba(4,8,12,.72)';x.fillRect(0,0,256,96);x.strokeStyle=low?'#ff6a4a':'#6fb0d0';x.lineWidth=3;x.strokeRect(2,2,252,92);
+x.textAlign='center';x.fillStyle=low?'#ff6a4a':'#e8f4ff';x.font='bold 54px monospace';x.fillText(Math.floor(sc/60)+':'+String(sc%60).padStart(2,'0'),128,58);x.fillStyle='#9fb8ff';x.font='bold 17px '+FONT;x.fillText(BV[fst.mode].n+' - '+(fst.mon?'MONSTER':'FROG'),128,84);FC.t.needsUpdate=true}
+function startMatch(go){if(fst.on)return;const me=btmMe(),num=v=>String(v==null?'':v).split(',').filter(x=>x!=='').map(Number);
+const ids=num(go.ids);if(!ids.includes(me))ids.push(me);ids.sort((a,b)=>a-b);const monIds=num(go.mon),mdx=(+go.mode)|0;
+fst.mon=monIds.includes(me);fst.mode=mdx;fst.t=240;
+// spawn rules: SHAPESHIFTER = everyone together; INFECTION / ONE MONSTER = frogs together, monster(s) apart
+const together=mdx===1,grp=together?ids:ids.filter(i=>monIds.includes(i)===fst.mon),k=Math.max(0,grp.indexOf(me)),n=grp.length,P=together?CSP:(fst.mon?MSP:FSP);
+const ang=n>1?k/n*Math.PI*2:0,rad=n>1?.9:0;
+buildForest((+go.seed)||1);
+btmSend(0);btm.active=false;btm.run=false;btm.remotes.clear();btmL.visible=false;lobby.visible=false;
+fst.saved={hi:hemi.intensity,hc:hemi.color.clone(),hg:hemi.groundColor.clone(),li:lamp.intensity,ld:lamp.distance,lc:lamp.color.clone()};
+inLobby=false;mode='forest';ARM=1.6;spdMul=1;resetArm();clearSnow();clearBots();setBone(false);
+lvl.visible=false;basePlanes.forEach(q=>q.visible=false);mons.forEach(q=>q.root.visible=false);dust.visible=false;
+forestG.visible=true;fst.on=true;
+hemi.intensity=.2;hemi.color.setHex(0x3a4c66);hemi.groundColor.setHex(0x080c08);lamp.visible=true;lamp.intensity=.5;lamp.distance=7;lamp.color.setHex(0xaecbff);
+calm.set(0x04070a);scene.fog.density=.14;
+rig.position.set(P.x+Math.cos(ang)*rad,base,P.z+Math.sin(ang)*rad);vel.set(0,0,0);lock=0;
+yaw=Math.atan2(-(FW/2-P.x),-(FW/2-P.z));pitch=0;
+fsec=-1;fclk.visible=true;drawFClock();
+msg(BV[mdx].n+': you are '+(fst.mon?'the MONSTER':'a FROG')+(together?' (everyone starts together)':''),6)}
+function endForest(){fst.on=false;forestG.visible=false;fclk.visible=false;const v=fst.saved;if(v){hemi.intensity=v.hi;hemi.color.copy(v.hc);hemi.groundColor.copy(v.hg);lamp.intensity=v.li;lamp.distance=v.ld;lamp.color.copy(v.lc)}fst.saved=null}
+fst.update=function(dt,t){fst.t=Math.max(0,fst.t-dt);const sc=Math.ceil(fst.t);if(sc!==fsec){fsec=sc;drawFClock()}
+if(fst.t<=0){toLobby('Match over! Back in the lobby.')}};
+const _tlF=toLobby;toLobby=function(m){if(fst.on)endForest();_tlF(m)};
 
 // ---------- 3D Computer (east wall): monitor + pop-out keyboard, ROOM + COLOR tabs ----------
 const pcG=new THREE.Group();lobby.add(pcG);
@@ -1065,10 +1125,10 @@ function mkRemote(nr){const f=mkFrogFull(),bl=BLUE.clone(),ll=LIGHT.clone();
 f.root.traverse(o=>{if(o.isMesh){if(o.material===BLUE)o.material=bl;else if(o.material===LIGHT)o.material=ll}});
 const c=document.createElement('canvas');c.width=128;c.height=40;const x=c.getContext('2d');x.fillStyle='rgba(10,12,20,.8)';x.fillRect(0,0,128,40);x.fillStyle='#fff';x.font='bold 26px system-ui,sans-serif';x.textAlign='center';x.fillText('Player '+nr,64,29);
 const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),fog:false}));sp.scale.set(.5,.16,1);sp.position.y=2.15;f.root.add(sp);
-f.root.visible=false;lobby.add(f.root);
-const r={f,bl,ll,tx:0,tz:0,ty:1.6,tr:0,col:'',seen:false};remotes.set(nr,r);applyCol(r,'');return r}
-function applyCol(r,code){r.col=code;const c=colorOf(code);r.bl.color.copy(c);r.ll.color.copy(c).lerp(new THREE.Color(1,1,1),.45);r.f.bodyMat.color.copy(c)}
-function dropRemote(nr){const r=remotes.get(nr);if(!r)return;lobby.remove(r.f.root);remotes.delete(nr)}
+f.root.visible=false;scene.add(f.root);
+const r={tag:sp,pl:'l',mon:false,f,bl,ll,tx:0,tz:0,ty:1.6,tr:0,col:'',seen:false};remotes.set(nr,r);applyCol(r,'');return r}
+function applyCol(r,code){r.col=code;const c=r.mon?new THREE.Color(0xd02a2a):colorOf(code);r.bl.color.copy(c);r.ll.color.copy(c).lerp(new THREE.Color(1,1,1),.45);r.f.bodyMat.color.copy(c)}
+function dropRemote(nr){const r=remotes.get(nr);if(!r)return;scene.remove(r.f.root);remotes.delete(nr)}
 function clearRemotes(){[...remotes.keys()].forEach(dropRemote)}
 function recount(){mp.n=1+remotes.size;redraw()}
 function myNr(){return lbc&&lbc.myActor()?lbc.myActor().actorNr:-1}
@@ -1086,6 +1146,7 @@ lbc.onActorJoin=function(a){if(a.actorNr!==myNr()&&!remotes.has(a.actorNr)){mkRe
 lbc.onActorLeave=function(a){window.__btm&&window.__btm.drop(a.actorNr);if(remotes.has(a.actorNr)){dropRemote(a.actorNr);recount();msg('Player '+a.actorNr+' left.',2.5)}};
 lbc.onEvent=function(code,data,nr){if(code===2&&data&&nr!==myNr()){window.__btm&&window.__btm.remote(nr,data);return}if(code!==EV_STATE||!data||nr===myNr())return;const r=remotes.get(nr)||mkRemote(nr);
 if(data.l===0){r.seen=false;r.f.root.visible=false;return}
+const npl=data.f?'f':'l';if(r.pl!==npl){r.pl=npl;r.seen=false}if(r.mon!==!!data.m){r.mon=!!data.m;applyCol(r,r.col)}
 r.tx=+data.x||0;r.tz=+data.z||0;r.ty=+data.y||1.6;r.tr=+data.r||0;if(!r.seen){r.seen=true;r.f.root.position.set(r.tx,0,r.tz);r.f.root.rotation.y=r.tr}
 if((data.c||'')!==r.col)applyCol(r,String(data.c||''));recount()};
 lbc.onOperationResponse=function(code,msgTxt){if(!code)return;
@@ -1099,16 +1160,19 @@ if(!lbc||BAD.indexOf(lbc.state())>=0){connect();return}
 if(lbc.isJoinedToRoom()){if(mp.room===code){setStatus('IN ROOM '+code);return}lbc.leaveRoom();setStatus('SWITCHING ROOM...');return}
 if(lbc.isInLobby()||lbc.isConnectedToMaster())joinWanted();else setStatus('CONNECTING...')};
 window.__btmNet=function(d){if(lbc&&inRoom&&lbc.isJoinedToRoom())lbc.raiseEvent(2,d,{receivers:PH.LoadBalancing.Constants.ReceiverGroup.Others})};
+window.__btmMe=function(){return myNr()};
 window.__leaveRoom=function(){want='';if(lbc&&lbc.isJoinedToRoom())lbc.leaveRoom();setStatus('LEFT ROOM')};
 // send my state ~10x/sec; tell others when I leave the lobby
 const fw=new THREE.Vector3();
 setInterval(()=>{if(!lbc||!inRoom||!lbc.isJoinedToRoom())return;const now=performance.now();
 if(inLobby&&!(window.__btm&&window.__btm.active)){camera.getWorldDirection(fw);lbc.raiseEvent(EV_STATE,{x:+head.x.toFixed(2),y:+head.y.toFixed(2),z:+head.z.toFixed(2),r:+Math.atan2(fw.x,fw.z).toFixed(2),c:window.__myCol?window.__myCol():'',l:1},{receivers:PH.LoadBalancing.Constants.ReceiverGroup.Others});wasLobby=true;sendNow=false}
+else if(window.__forest&&window.__forest.on){camera.getWorldDirection(fw);lbc.raiseEvent(EV_STATE,{x:+head.x.toFixed(2),y:+head.y.toFixed(2),z:+head.z.toFixed(2),r:+Math.atan2(fw.x,fw.z).toFixed(2),c:window.__myCol?window.__myCol():'',l:1,f:1,m:window.__forest.mon?1:0},{receivers:PH.LoadBalancing.Constants.ReceiverGroup.Others});wasLobby=true}
 else if(wasLobby||now-lastAway>1500){lbc.raiseEvent(EV_STATE,{l:0},{receivers:PH.LoadBalancing.Constants.ReceiverGroup.Others});wasLobby=false;lastAway=now}},100);
 // smooth + show remote frogs while I'm in the lobby
 const _lu3=lobbyUpdate;
-lobbyUpdate=function(dt,t){_lu3(dt,t);const k=Math.min(1,dt*10);
-remotes.forEach(r=>{if(!r.seen)return;const p=r.f.root;p.visible=true;p.position.x+=(r.tx-p.position.x)*k;p.position.z+=(r.tz-p.position.z)*k;let d=r.tr-p.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));p.rotation.y+=d*k;p.scale.y=Math.min(1.15,Math.max(.5,r.ty/1.6))})};
+lobbyUpdate=function(dt,t){_lu3(dt,t)};
+window.__tickRemotes=function(dt){const k=Math.min(1,dt*10),pl=(window.__forest&&window.__forest.on)?'f':(inLobby&&!(window.__btm&&window.__btm.active))?'l':'';
+remotes.forEach(r=>{const p=r.f.root;if(!pl||!r.seen||r.pl!==pl){p.visible=false;return}p.visible=true;r.tag.visible=pl==='l';p.position.x+=(r.tx-p.position.x)*k;p.position.z+=(r.tz-p.position.z)*k;let d=r.tr-p.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));p.rotation.y+=d*k;p.scale.y=Math.min(1.15,Math.max(.5,r.ty/1.6))})};
 addEventListener('pagehide',()=>{try{lbc&&lbc.disconnect()}catch(e){}});
 })();
 dressAll();
@@ -1173,8 +1237,8 @@ if(droneG)droneG.gain.value=Math.pow(Math.max(0,1-d/20),2)*.25*(.5+.5*chaseMix)}
 const clock=new THREE.Clock();let flickT=0;
 function frame(){const dt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime;
 if(running){move(dt);avatar();snowUpdate(dt);exitHold(dt);botsUpdate(dt,t);monsUpdate2(dt,t);camUpdate(dt,t);lock=Math.max(0,lock-dt);
-if(flagCloth)flagCloth.rotation.y=Math.sin(t*3)*.35;if(inLobby){if(window.__btm&&window.__btm.active)window.__btm.update(dt,t);else lobbyUpdate(dt,t)}else if(mode==='survivor'&&Math.hypot(head.x-exitPos.x,head.z-exitPos.z)<1.3&&lock<=0)win();
-flickT-=dt;if(flickT<=0){flickMat.color.setHex(Math.random()<.5?0x4a4222:0xfff4b8);flickT=Math.random()<.1?.5:.08}
+if(flagCloth)flagCloth.rotation.y=Math.sin(t*3)*.35;if(inLobby){if(window.__btm&&window.__btm.active)window.__btm.update(dt,t);else lobbyUpdate(dt,t)}else if(window.__forest&&window.__forest.on)window.__forest.update(dt,t);else if(mode==='survivor'&&Math.hypot(head.x-exitPos.x,head.z-exitPos.z)<1.3&&lock<=0)win();
+window.__tickRemotes&&window.__tickRemotes(dt);flickT-=dt;if(flickT<=0){flickMat.color.setHex(Math.random()<.5?0x4a4222:0xfff4b8);flickT=Math.random()<.1?.5:.08}
 scene.background.copy(calm).lerp(hot,chaseMix*.6);
 flash=Math.max(0,flash-dt*.7);grabUpdate(dt);armUpdate(dt);deadUpdate(dt);const bl=dead>0||fb>0;red.material.color.setHex(bl?0:0xaa0000);const o=bl?fb:Math.max(flash,chaseMix*.08);red.material.opacity=o;red.visible=o>.01;
 if(mT>0){mT-=dt;if(mT<=0)mplane.visible=false}}
