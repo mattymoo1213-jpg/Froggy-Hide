@@ -978,10 +978,12 @@ const k=((x/4)|0)*64+((z/4)|0);(fst.cells[k]=fst.cells[k]||[]).push([x,z,r+.25])
 fst.wall=(x,z)=>{if(x<.3||z<.3||x>FW-.3||z>FW-.3)return true;const cx=(x/4)|0,cz=(z/4)|0;
 for(let i=cx-1;i<=cx+1;i++)for(let j=cz-1;j<=cz+1;j++){const l=fst.cells[i*64+j];if(l)for(const q of l){const dx=x-q[0],dz=z-q[1];if(dx*dx+dz*dz<q[2]*q[2])return true}}return false};
 // visible 4-minute match clock (attached to the view)
-const FC=mkCv(256,96),fclk=new THREE.Mesh(new THREE.PlaneGeometry(.5,.1875),new THREE.MeshBasicMaterial({map:FC.t,transparent:true,depthTest:false,fog:false}));
+const FC=mkCv(256,112),fclk=new THREE.Mesh(new THREE.PlaneGeometry(.5,.21875),new THREE.MeshBasicMaterial({map:FC.t,transparent:true,depthTest:false,fog:false}));
 fclk.position.set(0,.3,-1);fclk.renderOrder=999;fclk.visible=false;camera.add(fclk);let fsec=-1;
-function drawFClock(){const x=FC.x,sc=Math.ceil(fst.t),low=sc<=30;x.clearRect(0,0,256,96);x.fillStyle='rgba(4,8,12,.72)';x.fillRect(0,0,256,96);x.strokeStyle=low?'#ff6a4a':'#6fb0d0';x.lineWidth=3;x.strokeRect(2,2,252,92);
-x.textAlign='center';x.fillStyle=low?'#ff6a4a':'#e8f4ff';x.font='bold 54px monospace';x.fillText(Math.floor(sc/60)+':'+String(sc%60).padStart(2,'0'),128,58);x.fillStyle='#9fb8ff';x.font='bold 17px '+FONT;x.fillText(BV[fst.mode].n+' - '+(fst.mon?'MONSTER':'FROG'),128,84);FC.t.needsUpdate=true}
+function drawFClock(){const x=FC.x,sc=Math.ceil(fst.t),low=sc<=30;x.clearRect(0,0,256,112);x.fillStyle='rgba(4,8,12,.72)';x.fillRect(0,0,256,112);x.strokeStyle=low?'#ff6a4a':'#6fb0d0';x.lineWidth=3;x.strokeRect(2,2,252,108);
+x.textAlign='center';const on=fst.sonar>0,nx=Math.max(0,(fst.pi+1)*SON_EVERY-(240-fst.t)),has=fst.pi<7;
+x.fillStyle=on?'#6fc4ff':'#7f93a8';x.font='bold 16px '+FONT;x.fillText(on?'SONAR ACTIVE  '+Math.ceil(fst.sonar)+'s':(has?'NEXT SONAR  '+Math.ceil(nx)+'s':'NO MORE SONAR'),128,22);
+x.fillStyle=low?'#ff6a4a':'#e8f4ff';x.font='bold 54px monospace';x.fillText(Math.floor(sc/60)+':'+String(sc%60).padStart(2,'0'),128,75);x.fillStyle='#9fb8ff';x.font='bold 17px '+FONT;x.fillText(BV[fst.mode].n+' - '+(fst.mon?'MONSTER':'FROG'),128,102);FC.t.needsUpdate=true}
 function startMatch(go){if(fst.on)return;const me=btmMe(),num=v=>String(v==null?'':v).split(',').filter(x=>x!=='').map(Number);
 const ids=num(go.ids);if(!ids.includes(me))ids.push(me);ids.sort((a,b)=>a-b);const monIds=num(go.mon),mdx=(+go.mode)|0;
 fst.mon=monIds.includes(me);fst.mode=mdx;fst.t=240;
@@ -998,10 +1000,42 @@ hemi.intensity=.2;hemi.color.setHex(0x3a4c66);hemi.groundColor.setHex(0x080c08);
 calm.set(0x04070a);scene.fog.density=.14;
 rig.position.set(P.x+Math.cos(ang)*rad,base,P.z+Math.sin(ang)*rad);vel.set(0,0,0);lock=0;
 yaw=Math.atan2(-(FW/2-P.x),-(FW/2-P.z));pitch=0;
-fsec=-1;fclk.visible=true;drawFClock();
+fst.pi=0;fst.sonar=0;fst.cue=-1;fst.far=camera.far;camera.far=110;camera.updateProjectionMatrix();
+fsec=-1;fclk.visible=true;drawFClock();try{renderer.compile(scene,camera)}catch(e){}
+
 msg(BV[mdx].n+': you are '+(fst.mon?'the MONSTER':'a FROG')+(together?' (everyone starts together)':''),6)}
-function endForest(){fst.on=false;forestG.visible=false;fclk.visible=false;const v=fst.saved;if(v){hemi.intensity=v.hi;hemi.color.copy(v.hc);hemi.groundColor.copy(v.hg);lamp.intensity=v.li;lamp.distance=v.ld;lamp.color.copy(v.lc)}fst.saved=null}
-fst.update=function(dt,t){fst.t=Math.max(0,fst.t-dt);const sc=Math.ceil(fst.t);if(sc!==fsec){fsec=sc;drawFClock()}
+function endForest(){sonarOff();fst.on=false;forestG.visible=false;fclk.visible=false;const v=fst.saved;if(v){hemi.intensity=v.hi;hemi.color.copy(v.hc);hemi.groundColor.copy(v.hg);lamp.intensity=v.li;lamp.distance=v.ld;lamp.color.copy(v.lc)}fst.saved=null}
+// ---------- SONAR: global ping every 30s, tracks everyone for 5s (blue = frog, red = monster form) ----------
+const SON_EVERY=30,SON_LEN=5;fst.disguised=false;fst.pi=0;fst.sonar=0;fst.cue=-1;fst.far=0;
+const sGrid=tex(128,128,(g,w,h)=>{g.clearRect(0,0,w,h);g.strokeStyle='#fff';g.lineWidth=3;for(let i=0;i<=w;i+=16){g.beginPath();g.moveTo(i,0);g.lineTo(i,h);g.stroke();g.beginPath();g.moveTo(0,i);g.lineTo(w,i);g.stroke()}},3,4);
+const mkSM=c=>({hull:new THREE.MeshBasicMaterial({color:c,side:THREE.BackSide,transparent:true,opacity:.95,depthTest:false,depthWrite:false,fog:false}),grid:new THREE.MeshBasicMaterial({map:sGrid,color:c,side:THREE.DoubleSide,transparent:true,opacity:.8,depthTest:false,depthWrite:false,fog:false,blending:THREE.AdditiveBlending})});
+const SMb=mkSM(0x3da8ff),SMr=mkSM(0xff3b3b);
+function mergeGeos(list){let nv=0,ni=0;list.forEach(g=>{nv+=g.attributes.position.count;ni+=g.index.count});const P=new Float32Array(nv*3),Nn=new Float32Array(nv*3),U=new Float32Array(nv*2),I=new Uint16Array(ni);let vo=0,io=0;
+list.forEach(g=>{P.set(g.attributes.position.array,vo*3);Nn.set(g.attributes.normal.array,vo*3);U.set(g.attributes.uv.array,vo*2);const ix=g.index.array;for(let i=0;i<ix.length;i++)I[io+i]=ix[i]+vo;vo+=g.attributes.position.count;io+=ix.length});
+const m=new THREE.BufferGeometry();m.setAttribute('position',new THREE.BufferAttribute(P,3));m.setAttribute('normal',new THREE.BufferAttribute(Nn,3));m.setAttribute('uv',new THREE.BufferAttribute(U,2));m.setIndex(new THREE.BufferAttribute(I,1));return m}
+// one merged body-shaped silhouette (torso, head, legs, arms); the outline hull is the same shape, slightly fatter
+function mkProxyGeo(pad){return mergeGeos([[0,.95,0,.32,.5,.28],[0,1.5,.04,.24,.24,.24],[-.12,.4,0,.12,.4,.13],[.12,.4,0,.12,.4,.13],[-.36,1.0,.04,.1,.3,.1],[.36,1.0,.04,.1,.3,.1]].map(([x,y,z,a,b,c])=>{const g=new THREE.SphereGeometry(1,12,8);g.applyMatrix4(new THREE.Matrix4().makeTranslation(x,y,z).multiply(new THREE.Matrix4().makeScale(a+pad,b+pad,c+pad)));return g}))}
+const GG=mkProxyGeo(0),GH=mkProxyGeo(.045);
+{const warm=new THREE.Group();[SMb,SMr].forEach(M=>warm.add(new THREE.Mesh(GH,M.hull),new THREE.Mesh(GG,M.grid)));warm.position.y=-200;forestG.add(warm)} // lets renderer.compile() pre-build the sonar shaders (no hitch at the first ping)
+const sRing=new THREE.Mesh(new THREE.RingGeometry(.92,1,56),new THREE.MeshBasicMaterial({color:0x7fd0ff,transparent:true,opacity:0,side:THREE.DoubleSide,depthWrite:false,fog:false}));sRing.rotation.x=-Math.PI/2;sRing.visible=false;forestG.add(sRing);
+const sFlash=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.MeshBasicMaterial({color:0x6fc4ff,transparent:true,opacity:0,depthTest:false,depthWrite:false,fog:false}));sFlash.position.z=-.4;sFlash.renderOrder=997;sFlash.visible=false;camera.add(sFlash);
+// proxies are children of each remote avatar's root, so they track position, facing and height automatically
+function mkProx(r){const g=new THREE.Group(),h=new THREE.Mesh(GH,SMb.hull),d=new THREE.Mesh(GG,SMb.grid);h.renderOrder=1000;d.renderOrder=1001;g.add(h,d);r.f.root.add(g);const px={g,h,d,mon:null};setProxCol(px,r.mon);return px}
+function setProxCol(px,mon){const M=mon?SMr:SMb;px.h.material=M.hull;px.d.material=M.grid;px.mon=mon}
+function sonarEach(r){let px=r.sx;if(fst.sonar>0){if(!px)px=r.sx=mkProx(r);if(px.mon!==r.mon)setProxCol(px,r.mon)}else if(px){r.f.root.remove(px.g);r.sx=null}}
+function sonarPing(){if(!ac||ac.state!=='running')return;const t0=ac.currentTime;
+[[1180,520,.5,.13,0],[620,300,.6,.07,.14]].forEach(([f0,f1,d,g,dl])=>{const o=ac.createOscillator(),n=ac.createGain();o.type='sine';o.frequency.setValueAtTime(f0,t0+dl);o.frequency.exponentialRampToValueAtTime(f1,t0+dl+d);n.gain.setValueAtTime(.0001,t0+dl);n.gain.exponentialRampToValueAtTime(g,t0+dl+.02);n.gain.exponentialRampToValueAtTime(.0001,t0+dl+d);o.connect(n);n.connect(ac.destination);o.start(t0+dl);o.stop(t0+dl+d+.05)})}
+function sonarStart(){fst.sonar=SON_LEN;fst.cue=0;sRing.position.set(head.x,.08,head.z);sRing.scale.set(1,1,1);sRing.visible=true;sFlash.visible=true;sonarPing();pulse(0);pulse(1);drawFClock()}
+function sonarTick(dt,t){
+if(fst.cue>=0){fst.cue+=dt;const k=Math.min(1,fst.cue),e=1-(1-k)*(1-k),sc=1+44*e;sRing.scale.set(sc,sc,sc);sRing.material.opacity=.75*(1-k);sFlash.material.opacity=Math.max(0,.3*(1-fst.cue/.5));if(fst.cue>=1){fst.cue=-1;sRing.visible=false;sFlash.visible=false}}
+if(fst.sonar>0){fst.sonar=Math.max(0,fst.sonar-dt);const f=Math.min(1,fst.sonar/.6),pu=(.65+.25*Math.sin(t*9))*f;
+SMb.grid.opacity=SMr.grid.opacity=pu;SMb.hull.opacity=SMr.hull.opacity=.95*f;sGrid.offset.y=(t*.5)%1;
+if(window.__remoteList)window.__remoteList().forEach(sonarEach);if(fst.sonar===0)drawFClock()}}
+function sonarOff(){fst.sonar=0;fst.cue=-1;sRing.visible=false;sFlash.visible=false;if(window.__remoteList)window.__remoteList().forEach(sonarEach);if(fst.far){camera.far=fst.far;camera.updateProjectionMatrix();fst.far=0}}
+fst.update=function(dt,t){fst.t=Math.max(0,fst.t-dt);
+const idx=Math.floor((240-fst.t)/SON_EVERY+1e-6);if(idx>fst.pi&&idx<=7){fst.pi=idx;sonarStart()}
+sonarTick(dt,t);
+const sc=Math.ceil(fst.t);if(sc!==fsec){fsec=sc;drawFClock()}
 if(fst.t<=0){toLobby('Match over! Back in the lobby.')}};
 const _tlF=toLobby;toLobby=function(m){if(fst.on)endForest();_tlF(m)};
 
@@ -1161,12 +1195,13 @@ if(lbc.isJoinedToRoom()){if(mp.room===code){setStatus('IN ROOM '+code);return}lb
 if(lbc.isInLobby()||lbc.isConnectedToMaster())joinWanted();else setStatus('CONNECTING...')};
 window.__btmNet=function(d){if(lbc&&inRoom&&lbc.isJoinedToRoom())lbc.raiseEvent(2,d,{receivers:PH.LoadBalancing.Constants.ReceiverGroup.Others})};
 window.__btmMe=function(){return myNr()};
+window.__remoteList=function(){return remotes};
 window.__leaveRoom=function(){want='';if(lbc&&lbc.isJoinedToRoom())lbc.leaveRoom();setStatus('LEFT ROOM')};
 // send my state ~10x/sec; tell others when I leave the lobby
 const fw=new THREE.Vector3();
 setInterval(()=>{if(!lbc||!inRoom||!lbc.isJoinedToRoom())return;const now=performance.now();
 if(inLobby&&!(window.__btm&&window.__btm.active)){camera.getWorldDirection(fw);lbc.raiseEvent(EV_STATE,{x:+head.x.toFixed(2),y:+head.y.toFixed(2),z:+head.z.toFixed(2),r:+Math.atan2(fw.x,fw.z).toFixed(2),c:window.__myCol?window.__myCol():'',l:1},{receivers:PH.LoadBalancing.Constants.ReceiverGroup.Others});wasLobby=true;sendNow=false}
-else if(window.__forest&&window.__forest.on){camera.getWorldDirection(fw);lbc.raiseEvent(EV_STATE,{x:+head.x.toFixed(2),y:+head.y.toFixed(2),z:+head.z.toFixed(2),r:+Math.atan2(fw.x,fw.z).toFixed(2),c:window.__myCol?window.__myCol():'',l:1,f:1,m:window.__forest.mon?1:0},{receivers:PH.LoadBalancing.Constants.ReceiverGroup.Others});wasLobby=true}
+else if(window.__forest&&window.__forest.on){camera.getWorldDirection(fw);lbc.raiseEvent(EV_STATE,{x:+head.x.toFixed(2),y:+head.y.toFixed(2),z:+head.z.toFixed(2),r:+Math.atan2(fw.x,fw.z).toFixed(2),c:window.__myCol?window.__myCol():'',l:1,f:1,m:(window.__forest.mon&&!window.__forest.disguised)?1:0},{receivers:PH.LoadBalancing.Constants.ReceiverGroup.Others});wasLobby=true}
 else if(wasLobby||now-lastAway>1500){lbc.raiseEvent(EV_STATE,{l:0},{receivers:PH.LoadBalancing.Constants.ReceiverGroup.Others});wasLobby=false;lastAway=now}},100);
 // smooth + show remote frogs while I'm in the lobby
 const _lu3=lobbyUpdate;
