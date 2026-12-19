@@ -1291,4 +1291,202 @@ catch(e){st.textContent='Could not start VR: '+e.message}};
 document.getElementById('pv').onclick=()=>{initAudio();ui.style.display='none';running=true;msg('WASD, drag to look. Find the green door.',6)};
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 </script>
+<script>
+/* ===== ADDED: Be the Monster elimination + Monster POV spectator monitor ===== */
+(function(){
+const fst=window.__forest,btm=window.__btm;
+if(!fst||!btm||!window.__tickRemotes){console.warn('[elimination] required hooks not found');return}
+const FONT='system-ui,sans-serif',GRACE=6,TAG_R=1.1;
+const nums=v=>String(v==null?'':v).split(',').filter(x=>x!=='').map(Number);
+const me=()=>window.__btmMe?window.__btmMe():-1;
+const remotes=()=>window.__remoteList?window.__remoteList():new Map();
+let round={active:false,finished:true},lastGo=null,wasOn=false,fgCache=null;
+const spec={on:false,endAt:0,idx:0,idxT:0,acc:0,hud:0,cur:null,cp:null,cy:0,cid:null};
+
+// ---------- networking (rides on the existing room event channel) ----------
+const origNet=window.__btmNet;
+window.__btmNet=function(d){if(d&&d.go)lastGo={d,at:performance.now()};return origNet&&origNet(d)};
+const net=d=>{d.s=round.seed||0;if(origNet)origNet(d)};
+const origRemote=btm.remote;
+btm.remote=function(nr,d){
+  if(d&&d.fx){onFx(nr,d);return}
+  if(d&&d.go)lastGo={d,at:performance.now()};
+  return origRemote(nr,d)};
+function onFx(nr,d){
+  if(!round.active||round.finished)return;
+  if(round.seed&&d.s&&d.s!==round.seed)return;
+  if(d.fx==='elim')applyElim(+d.v);
+  else if(d.fx==='quit')round.out.add(nr)}
+
+// ---------- round state ----------
+function startRound(){
+  const id=me(),go=(lastGo&&performance.now()-lastGo.at<15000)?lastGo.d:null;
+  round={active:true,finished:false,seed:0,mode:fst.mode|0,t0:performance.now(),roster:null,monsters:new Set(),out:new Set(),f0:0,rosterT:1.5,meOut:false};
+  if(go){round.seed=+go.seed||0;round.roster=new Set(nums(go.ids));round.roster.add(id);nums(go.mon).forEach(x=>round.monsters.add(x))}
+  if(fst.mon)round.monsters.add(id);
+  if(round.roster)round.f0=frogsLeft();
+  spec.on=false;spec.cp=null;specG.visible=false}
+function buildRoster(){
+  const s=new Set([me()]);
+  remotes().forEach((r,id)=>{if(r.seen&&r.pl==='f')s.add(id)});
+  round.roster=s;round.f0=frogsLeft()}
+function syncMonsters(){remotes().forEach((r,id)=>{if(r.seen&&r.pl==='f'&&r.mon)round.monsters.add(id)})}
+function frogsLeft(){
+  if(!round.roster)return -1;
+  const R=remotes(),id=me();let n=0;
+  round.roster.forEach(p=>{
+    if(round.monsters.has(p)||round.out.has(p))return;
+    if(p===id||R.has(p))n++});
+  return n}
+const timeLeft=()=>fst.on?fst.t:(spec.on?(spec.endAt-performance.now())/1000:0);
+
+// ---------- elimination ----------
+function applyElim(id){
+  if(!round.active||round.finished)return;
+  if(id===me()){eliminateMe();return}
+  if(round.mode===0){if(round.monsters.has(id))return;round.monsters.add(id)}
+  else{if(round.out.has(id))return;round.out.add(id)}
+  const fl=frogsLeft();
+  msg((round.mode===0?'Player '+id+' was infected.':'Player '+id+' was eliminated.')+(fl>=0?' '+fl+' frog'+(fl===1?'':'s')+' left.':''),3)}
+function eliminateMe(){
+  if(!round.active||round.finished||round.meOut)return;
+  const id=me();round.meOut=true;flash=.6;
+  if(round.mode===0){
+    // INFECTION: convert to a monster and stay in the match
+    round.monsters.add(id);fst.mon=true;spdMul=1.25;
+    screech();pulse(0);pulse(1);
+    net({fx:'elim',v:id});
+    msg('Infected! You are now a monster. Tag the remaining frogs.',4)}
+  else{
+    // ONE MONSTER / SHAPESHIFTER: back to the lobby to spectate until the timer ends
+    round.out.add(id);
+    net({fx:'elim',v:id});
+    spec.on=true;spec.endAt=performance.now()+Math.max(0,fst.t)*1000;
+    spec.cp=null;spec.cid=null;spec.idxT=performance.now();spec.acc=0;spec.hud=0;
+    wasOn=false;
+    toLobby('Caught! Spectating a monster until the round ends.')}}
+function tagCheck(){
+  if(!fst.on||round.meOut||performance.now()-round.t0<GRACE*1000)return;
+  const id=me(),amMon=round.monsters.has(id)||fst.mon;
+  remotes().forEach((r,nr)=>{
+    if(round.meOut||!r.seen||r.pl!=='f'||round.out.has(nr))return;
+    const dx=r.tx-head.x,dz=r.tz-head.z;
+    if(dx*dx+dz*dz>TAG_R*TAG_R||Math.abs(r.ty-head.y)>1.4)return;
+    const rMon=round.monsters.has(nr)||r.mon;
+    if(amMon&&!rMon){applyElim(nr);net({fx:'elim',v:nr});pulse(0);pulse(1)}
+    else if(!amMon&&rMon)eliminateMe()})}
+
+// ---------- round end ----------
+function gotoVote(text){
+  camera.getWorldPosition(_tv);
+  rig.position.x+=.8-_tv.x;rig.position.z+=12.2-_tv.z;vel.set(0,0,0);
+  msg(text+' Heading to the voting lobby...',4)}
+const _tv=new THREE.Vector3();
+function finishRound(text){
+  if(round.finished)return;
+  round.finished=true;spec.on=false;specG.visible=false;
+  if(fst.on){wasOn=false;toLobby(text)}
+  if(inLobby&&!btm.active)gotoVote(text)}
+function quitRound(){
+  round.finished=true;spec.on=false;specG.visible=false;
+  net({fx:'quit'})}
+
+// ---------- Monster POV monitor (main lobby, north wall) ----------
+const SW=2.3,SH=1.294;
+const specG=new THREE.Group();specG.position.set(11.3,1.6,.07);specG.visible=false;lobby.add(specG);
+const rim=new THREE.Mesh(new THREE.BoxGeometry(2.54,1.82,.04),new THREE.MeshBasicMaterial({color:0xff3b5c}));rim.position.z=-.07;
+const bez=new THREE.Mesh(new THREE.BoxGeometry(2.5,1.78,.06),new THREE.MeshBasicMaterial({color:0x10151f}));bez.position.z=-.04;
+const HC=document.createElement('canvas');HC.width=768;HC.height=96;
+const hx=HC.getContext('2d'),HT=new THREE.CanvasTexture(HC);
+const hdr=new THREE.Mesh(new THREE.PlaneGeometry(SW,.29),new THREE.MeshBasicMaterial({map:HT,fog:false}));hdr.position.y=.64;
+const NC=document.createElement('canvas');NC.width=256;NC.height=144;
+{const x=NC.getContext('2d');x.fillStyle='#05080c';x.fillRect(0,0,256,144);x.fillStyle='#7f93a8';x.font='bold 22px '+FONT;x.textAlign='center';x.fillText('NO SIGNAL',128,78)}
+const NT=new THREE.CanvasTexture(NC);
+const RT=new THREE.WebGLRenderTarget(256,144,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter});RT.texture.generateMipmaps=false;
+const scr=new THREE.Mesh(new THREE.PlaneGeometry(SW,SH),new THREE.MeshBasicMaterial({map:NT,fog:false}));scr.position.y=-.17;
+specG.add(rim,bez,hdr,scr);
+function drawHdr(){
+  const x=hx,t=Math.max(0,timeLeft()),s=Math.ceil(t),fl=frogsLeft();
+  x.fillStyle='#14090e';x.fillRect(0,0,768,96);x.strokeStyle='#ff3b5c';x.lineWidth=5;x.strokeRect(3,3,762,90);
+  x.textAlign='left';x.fillStyle='#ff4f8a';x.font='bold 40px '+FONT;x.fillText('MONSTER POV',46,46);
+  if(Math.floor(performance.now()/500)%2){x.fillStyle='#ff2020';x.beginPath();x.arc(26,32,9,0,7);x.fill()}
+  x.textAlign='right';x.fillStyle=t<30?'#ff6a4a':'#e8f4ff';x.font='bold 44px monospace';
+  x.fillText(Math.floor(s/60)+':'+String(s%60).padStart(2,'0'),748,46);
+  x.textAlign='left';x.fillStyle='#9fb8ff';x.font='24px '+FONT;
+  x.fillText((spec.cur?'Player '+spec.cur.id:'Searching for a monster...')+(fl>=0?'   -   '+fl+' frog'+(fl===1?'':'s')+' left':''),20,82);
+  HT.needsUpdate=true}
+drawHdr();
+
+const rtCam=new THREE.PerspectiveCamera(80,256/144,.05,110);
+function forestGroup(){
+  if(fgCache&&fgCache.parent)return fgCache;
+  fgCache=scene.children.find(o=>o.isGroup&&o.children.some(c=>c.isInstancedMesh&&c.geometry&&c.geometry.type==='ConeGeometry'))||null;
+  return fgCache}
+function pickTarget(now){
+  const L=[];
+  remotes().forEach((r,id)=>{if(round.monsters.has(id)&&r.seen&&r.pl==='f')L.push({id,r})});
+  if(!L.length)return null;
+  L.sort((a,b)=>a.id-b.id);
+  if(now-spec.idxT>10000){spec.idxT=now;spec.idx++}
+  return L[spec.idx%L.length]}
+function renderSpec(dt){
+  const t=pickTarget(performance.now());spec.cur=t;
+  const fg=forestGroup();
+  if(!t||!fg){if(scr.material.map!==NT){scr.material.map=NT;scr.material.needsUpdate=true}return}
+  if(scr.material.map!==RT.texture){scr.material.map=RT.texture;scr.material.needsUpdate=true}
+  const r=t.r,k=Math.min(1,dt*8);
+  if(!spec.cp||spec.cid!==t.id){spec.cp=new THREE.Vector3(r.tx,r.ty,r.tz);spec.cy=r.tr;spec.cid=t.id}
+  spec.cp.x+=(r.tx-spec.cp.x)*k;spec.cp.y+=(r.ty-spec.cp.y)*k;spec.cp.z+=(r.tz-spec.cp.z)*k;
+  let d=r.tr-spec.cy;d=Math.atan2(Math.sin(d),Math.cos(d));spec.cy+=d*k;
+  rtCam.position.copy(spec.cp);rtCam.rotation.set(0,spec.cy+Math.PI,0);
+  // show only the forest, lights and the players who are in the forest (not the camera owner)
+  const ch=scene.children,sv=ch.map(c=>c.visible),roots=new Map();
+  remotes().forEach(q=>roots.set(q.f.root,q));
+  const s={hi:hemi.intensity,hc:hemi.color.getHex(),hg:hemi.groundColor.getHex(),lv:lamp.visible,li:lamp.intensity,ld:lamp.distance,lc:lamp.color.getHex(),lp:lamp.position.clone(),fd:scene.fog.density,bg:scene.background.clone()};
+  const xrE=renderer.xr.enabled,cur=renderer.getRenderTarget();
+  try{
+    ch.forEach(c=>{
+      if(c===fg||c.isLight)c.visible=true;
+      else if(roots.has(c)){
+        const q=roots.get(c),show=q!==r&&q.seen&&q.pl==='f';
+        c.visible=show;if(show){c.position.x=q.tx;c.position.z=q.tz;c.rotation.y=q.tr}}
+      else c.visible=false});
+    hemi.intensity=.3;hemi.color.setHex(0x3a4c66);hemi.groundColor.setHex(0x080c08);
+    lamp.visible=true;lamp.intensity=.5;lamp.distance=7;lamp.color.setHex(0xaecbff);lamp.position.set(spec.cp.x,spec.cp.y+.6,spec.cp.z);
+    scene.fog.density=.12;scene.background.setHex(0x04070a);
+    renderer.xr.enabled=false;renderer.setRenderTarget(RT);renderer.render(scene,rtCam)}
+  finally{
+    renderer.setRenderTarget(cur);renderer.xr.enabled=xrE;
+    ch.forEach((c,i)=>{c.visible=sv[i]});
+    hemi.intensity=s.hi;hemi.color.setHex(s.hc);hemi.groundColor.setHex(s.hg);
+    lamp.visible=s.lv;lamp.intensity=s.li;lamp.distance=s.ld;lamp.color.setHex(s.lc);lamp.position.copy(s.lp);
+    scene.fog.density=s.fd;scene.background.copy(s.bg)}}
+function spectate(dt){
+  if(!inLobby){spec.on=false;specG.visible=false;return}
+  if(btm.active){specG.visible=false;return}
+  specG.visible=true;
+  spec.acc+=dt;if(spec.acc>=.05){renderSpec(spec.acc);spec.acc=0}
+  spec.hud-=dt;if(spec.hud<=0){spec.hud=.25;drawHdr()}}
+
+// ---------- per-frame hook ----------
+function tick(dt){
+  const on=!!fst.on;
+  if(on&&!wasOn){wasOn=true;startRound()}
+  else if(!on&&wasOn){
+    wasOn=false;
+    if(round.active&&!round.finished){if(fst.t<=.05)finishRound('Time is up!');else quitRound()}}
+  if(!round.active||round.finished)return;
+  syncMonsters();
+  if(!round.roster){round.rosterT-=dt;if(round.rosterT<=0)buildRoster()}
+  if(on)tagCheck();
+  if(spec.on)spectate(dt);
+  if(round.finished)return;
+  if(round.roster&&round.roster.size>=2&&round.f0>=1&&performance.now()-round.t0>GRACE*1000&&frogsLeft()===0){finishRound('No frogs remain!');return}
+  if(spec.on&&timeLeft()<=0)finishRound('Time is up!')}
+const origTick=window.__tickRemotes;
+window.__tickRemotes=function(dt){
+  if(origTick)origTick(dt);
+  try{tick(dt)}catch(e){console.error('[elimination]',e)}};
+})();
+</script>
 </body></html>
