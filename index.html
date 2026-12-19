@@ -1210,34 +1210,6 @@ window.__tickRemotes=function(dt){const k=Math.min(1,dt*10),pl=(window.__forest&
 remotes.forEach(r=>{const p=r.f.root;if(!pl||!r.seen||r.pl!==pl){p.visible=false;return}p.visible=true;r.tag.visible=pl==='l';p.position.x+=(r.tx-p.position.x)*k;p.position.z+=(r.tz-p.position.z)*k;let d=r.tr-p.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));p.rotation.y+=d*k;p.scale.y=Math.min(1.15,Math.max(.5,r.ty/1.6))})};
 addEventListener('pagehide',()=>{try{lbc&&lbc.disconnect()}catch(e){}});
 })();
-
-// send my state ~10x/sec; tell others when I leave the lobby
-const fw=new THREE.Vector3();
-setInterval(()=>{if(!lbc||!inRoom||!lbc.isJoinedToRoom())return;const now=performance.now();
-if(inLobby&&!(window.__btm&&window.__btm.active)){camera.getWorldDirection(fw);lbc.raiseEvent(EV_STATE,{x:+head.x.toFixed(2),y:+head.y.toFixed(2),z:+head.z.toFixed(2),r:+Math.atan2(fw.x,fw.z).toFixed(2),c:window.__myCol?window.__myCol():'',l:1},{receivers:PH.LoadBalancing.Constants.ReceiverGroup.Others});wasLobby=true;sendNow=false}
-else if(window.__forest&&window.__forest.on){camera.getWorldDirection(fw);lbc.raiseEvent(EV_STATE,{x:+head.x.toFixed(2),y:+head.y.toFixed(2),z:+head.z.toFixed(2),r:+Math.atan2(fw.x,fw.z).toFixed(2),c:window.__myCol?window.__myCol():'',l:1,f:1,m:(window.__forest.mon&&!window.__forest.disguised)?1:0},{receivers:PH.LoadBalancing.Constants.ReceiverGroup.Others});wasLobby=true}
-else if(wasLobby||now-lastAway>1500){lbc.raiseEvent(EV_STATE,{l:0},{receivers:PH.LoadBalancing.Constants.ReceiverGroup.Others});wasLobby=false;lastAway=now}},100);
-// smooth + show remote frogs while I'm in the lobby
-const _lu3=lobbyUpdate;
-lobbyUpdate=function(dt,t){_lu3(dt,t)};
-window.__tickRemotes=function(dt){const k=Math.min(1,dt*10),pl=(window.__forest&&window.__forest.on)?'f':(inLobby&&!(window.__btm&&window.__btm.active))?'l':'';
-remotes.forEach(r=>{const p=r.f.root;if(!pl||!r.seen||r.pl!==pl){p.visible=false;return}p.visible=true;r.tag.visible=pl==='l';p.position.x+=(r.tx-p.position.x)*k;p.position.z+=(r.tz-p.position.z)*k;let d=r.tr-p.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));p.rotation.y+=d*k;p.scale.y=Math.min(1.15,Math.max(.5,r.ty/1.6))})};
-addEventListener('pagehide',()=>{try{lbc&&lbc.disconnect()}catch(e){}});
-})();
-
-// send my state ~10x/sec; tell others when I leave the lobby
-const fw=new THREE.Vector3();
-setInterval(()=>{if(!lbc||!inRoom||!lbc.isJoinedToRoom())return;const now=performance.now();
-if(inLobby&&!(window.__btm&&window.__btm.active)){camera.getWorldDirection(fw);lbc.raiseEvent(EV_STATE,{x:+head.x.toFixed(2),y:+head.y.toFixed(2),z:+head.z.toFixed(2),r:+Math.atan2(fw.x,fw.z).toFixed(2),c:window.__myCol?window.__myCol():'',l:1},{receivers:PH.LoadBalancing.Constants.ReceiverGroup.Others});wasLobby=true;sendNow=false}
-else if(window.__forest&&window.__forest.on){camera.getWorldDirection(fw);lbc.raiseEvent(EV_STATE,{x:+head.x.toFixed(2),y:+head.y.toFixed(2),z:+head.z.toFixed(2),r:+Math.atan2(fw.x,fw.z).toFixed(2),c:window.__myCol?window.__myCol():'',l:1,f:1,m:(window.__forest.mon&&!window.__forest.disguised)?1:0},{receivers:PH.LoadBalancing.Constants.ReceiverGroup.Others});wasLobby=true}
-else if(wasLobby||now-lastAway>1500){lbc.raiseEvent(EV_STATE,{l:0},{receivers:PH.LoadBalancing.Constants.ReceiverGroup.Others});wasLobby=false;lastAway=now}},100);
-// smooth + show remote frogs while I'm in the lobby
-const _lu3=lobbyUpdate;
-lobbyUpdate=function(dt,t){_lu3(dt,t)};
-window.__tickRemotes=function(dt){const k=Math.min(1,dt*10),pl=(window.__forest&&window.__forest.on)?'f':(inLobby&&!(window.__btm&&window.__btm.active))?'l':'';
-remotes.forEach(r=>{const p=r.f.root;if(!pl||!r.seen||r.pl!==pl){p.visible=false;return}p.visible=true;r.tag.visible=pl==='l';p.position.x+=(r.tx-p.position.x)*k;p.position.z+=(r.tz-p.position.z)*k;let d=r.tr-p.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));p.rotation.y+=d*k;p.scale.y=Math.min(1.15,Math.max(.5,r.ty/1.6))})};
-addEventListener('pagehide',()=>{try{lbc&&lbc.disconnect()}catch(e){}});
-})();
 dressAll();
 resetPlayer();respawnGhost();toLobby();
 window.__verifyLobby&&window.__verifyLobby();
