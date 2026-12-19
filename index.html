@@ -1147,13 +1147,15 @@ const rows=[['Monster Room',monRoom,null],['Be The Monster Door',csDoor,[1,12.2]
 console.log('[Lobby placement] walkable bounds x,z in [0.3, '+(LW-.3)+']');console.table(rows);window.__lobbyPlacement=rows;return rows};
 })();
 // ===== ADDED: Photon Realtime multiplayer (lobby rooms via the computer's ROOM tab) =====
+// ===== ADDED: Photon Realtime multiplayer (lobby rooms via the computer's ROOM tab) =====
 ;(function(){
-const APP_ID='a14b3a67-28d9-4b74-bba3-c35c5f647cf2',APP_VER='1.0',REGION='us',MAXP=8,EV_STATE=1;
+const APP_ID='a14b3a67-28d9-4b74-bba3-c35c5f647cf2',APP_VER='1.0',REGIONS=['us','usw','eu','cae','asia'],MAXP=8,EV_STATE=1;
 const mp=window.__mp={room:'',n:1,status:'OFFLINE'},PH=Photon,L=PH.LoadBalancing.LoadBalancingClient,ER=PH.LoadBalancing.Constants.ErrorCode;
 const redraw=()=>window.__pcRedraw&&window.__pcRedraw();
 const setStatus=s=>{mp.status=s;redraw()};
-let lbc=null,want='',inRoom=false,remotes=new Map(),connT=0,sendNow=false,wasLobby=true,lastAway=0;
+let ri=0,tries=0,lbc=null,want='',inRoom=false,remotes=new Map(),connT=0,sendNow=false,wasLobby=true,lastAway=0;
 const BAD=[L.State.Error,L.State.Disconnected,L.State.Uninitialized];
+const RETRY_CODES=[1002,1004,2002,2004,3002,3004];
 function colorOf(code){return /^[0-9]{3}$/.test(code||'')?new THREE.Color(+code[0]/9,+code[1]/9,+code[2]/9):new THREE.Color(0x2f7bff)}
 function mkRemote(nr){const f=mkFrogFull(),bl=BLUE.clone(),ll=LIGHT.clone();
 f.root.traverse(o=>{if(o.isMesh){if(o.material===BLUE)o.material=bl;else if(o.material===LIGHT)o.material=ll}});
@@ -1167,36 +1169,53 @@ function clearRemotes(){[...remotes.keys()].forEach(dropRemote)}
 function recount(){mp.n=1+remotes.size;redraw()}
 function myNr(){return lbc&&lbc.myActor()?lbc.myActor().actorNr:-1}
 function joinWanted(){if(!want||!lbc)return;lbc.joinRoom(want,{createIfNotExists:true},{maxPlayers:MAXP});setStatus('JOINING '+want+'...')}
-function build(){lbc=new L(PH.ConnectionProtocol.Wss,APP_ID,APP_VER);lbc.setLogLevel(PH.LogLevel.ERROR);
-lbc.onStateChange=function(st){
+function build(){const me=new L(PH.ConnectionProtocol.Wss,APP_ID,APP_VER);lbc=me;me.setLogLevel(PH.LogLevel.INFO);
+me.onStateChange=function(st){if(this!==lbc)return;
 if(st===L.State.Joined){inRoom=true;return}
 if(inRoom){inRoom=false;clearRemotes();mp.room='';recount()}
 if(st===L.State.JoinedLobby){clearTimeout(connT);if(want)joinWanted();else setStatus('CONNECTED (NOT IN A ROOM)')}
-else if(st===L.State.Disconnected){clearTimeout(connT);if(mp.status.indexOf('CAN')!==0&&mp.status.indexOf('ERROR')!==0)setStatus('DISCONNECTED')}};
-lbc.onJoinRoom=function(){const room=lbc.myRoom();mp.room=room?room.name:want;clearRemotes();
+else if(st===L.State.Disconnected){clearTimeout(connT);const s=mp.status;if(s.indexOf('CAN')!==0&&s.indexOf('ERROR')!==0&&s.indexOf('RETRY')!==0&&s.indexOf('GAME')!==0)setStatus('DISCONNECTED')}};
+me.onJoinRoom=function(){if(this!==lbc)return;tries=0;const room=lbc.myRoom();mp.room=room?room.name:want;clearRemotes();
 const acts=lbc.myRoomActors()||{};for(const k in acts){const nr=+k;if(nr!==myNr())mkRemote(nr)}
 recount();sendNow=true;setStatus('IN ROOM '+mp.room);msg('Joined room '+mp.room+' ('+mp.n+' player'+(mp.n===1?'':'s')+')',4)};
-lbc.onActorJoin=function(a){if(a.actorNr!==myNr()&&!remotes.has(a.actorNr)){mkRemote(a.actorNr);recount();sendNow=true;msg('Player '+a.actorNr+' joined.',2.5)}};
-lbc.onActorLeave=function(a){window.__btm&&window.__btm.drop(a.actorNr);if(remotes.has(a.actorNr)){dropRemote(a.actorNr);recount();msg('Player '+a.actorNr+' left.',2.5)}};
-lbc.onEvent=function(code,data,nr){if(code===2&&data&&nr!==myNr()){window.__btm&&window.__btm.remote(nr,data);return}if(code!==EV_STATE||!data||nr===myNr())return;const r=remotes.get(nr)||mkRemote(nr);
+me.onActorJoin=function(a){if(this!==lbc)return;if(a.actorNr!==myNr()&&!remotes.has(a.actorNr)){mkRemote(a.actorNr);recount();sendNow=true;msg('Player '+a.actorNr+' joined.',2.5)}};
+me.onActorLeave=function(a){if(this!==lbc)return;window.__btm&&window.__btm.drop(a.actorNr);if(remotes.has(a.actorNr)){dropRemote(a.actorNr);recount();msg('Player '+a.actorNr+' left.',2.5)}};
+me.onEvent=function(code,data,nr){if(this!==lbc)return;if(code===2&&data&&nr!==myNr()){window.__btm&&window.__btm.remote(nr,data);return}if(code!==EV_STATE||!data||nr===myNr())return;const r=remotes.get(nr)||mkRemote(nr);
 if(data.l===0){r.seen=false;r.f.root.visible=false;return}
 const npl=data.f?'f':'l';if(r.pl!==npl){r.pl=npl;r.seen=false}if(r.mon!==!!data.m){r.mon=!!data.m;applyCol(r,r.col)}
 r.tx=+data.x||0;r.tz=+data.z||0;r.ty=+data.y||1.6;r.tr=+data.r||0;if(!r.seen){r.seen=true;r.f.root.position.set(r.tx,0,r.tz);r.f.root.rotation.y=r.tr}
 if((data.c||'')!==r.col)applyCol(r,String(data.c||''));recount()};
-lbc.onOperationResponse=function(code,msgTxt){if(!code)return;
+me.onOperationResponse=function(code,msgTxt){if(this!==lbc||!code)return;
 if(code===ER.GameFull)setStatus('ROOM FULL');else if(code===ER.GameClosed)setStatus('ROOM CLOSED');else if(code===ER.MaxCcuReached)setStatus('ERROR: SERVER AT CAPACITY');else setStatus('ERROR '+code+(msgTxt?' '+String(msgTxt).slice(0,24):''))};
-lbc.onError=function(code,txt){clearTimeout(connT);setStatus("CAN'T REACH PHOTON ("+code+")")}}
+me.onError=function(code,txt){if(this!==lbc)return;clearTimeout(connT);console.error('Photon error',code,txt);
+if(want&&tries<REGIONS.length-1&&RETRY_CODES.indexOf(code)>=0){tries++;ri=(ri+1)%REGIONS.length;setStatus('RETRYING '+REGIONS[ri].toUpperCase()+'...');
+const old=me;setTimeout(()=>{try{old.disconnect()}catch(e){}connect()},600);return}
+setStatus(code===2002?'GAME SERVER BLOCKED (2002)':"CAN'T REACH PHOTON ("+code+")")}}
 function connect(){if(lbc&&BAD.indexOf(lbc.state())<0)return;
-try{build();setStatus('CONNECTING...');clearTimeout(connT);connT=setTimeout(()=>{if(lbc&&!lbc.isInLobby()&&!lbc.isJoinedToRoom()){setStatus('TIMED OUT - CHECK INTERNET')}},15000);lbc.connectToRegionMaster(REGION)}
-catch(e){setStatus("CAN'T REACH PHOTON (blocked here?)")}}
-window.__joinRoom=function(code){want=code;
+try{build();setStatus('CONNECTING ('+REGIONS[ri].toUpperCase()+')...');clearTimeout(connT);connT=setTimeout(()=>{if(lbc&&!lbc.isInLobby()&&!lbc.isJoinedToRoom()){setStatus('TIMED OUT - CHECK INTERNET')}},15000);lbc.connectToRegionMaster(REGIONS[ri])}
+catch(e){console.error(e);setStatus('ERROR: '+String(e.message).slice(0,28))}}
+window.__joinRoom=function(code){want=code;tries=0;
 if(!lbc||BAD.indexOf(lbc.state())>=0){connect();return}
 if(lbc.isJoinedToRoom()){if(mp.room===code){setStatus('IN ROOM '+code);return}lbc.leaveRoom();setStatus('SWITCHING ROOM...');return}
-if(lbc.isInLobby()||lbc.isConnectedToMaster())joinWanted();else setStatus('CONNECTING...')};
+if(lbc.isInLobby())joinWanted();else setStatus('CONNECTING...')};
 window.__btmNet=function(d){if(lbc&&inRoom&&lbc.isJoinedToRoom())lbc.raiseEvent(2,d,{receivers:PH.LoadBalancing.Constants.ReceiverGroup.Others})};
 window.__btmMe=function(){return myNr()};
 window.__remoteList=function(){return remotes};
 window.__leaveRoom=function(){want='';if(lbc&&lbc.isJoinedToRoom())lbc.leaveRoom();setStatus('LEFT ROOM')};
+// send my state ~10x/sec; tell others when I leave the lobby
+const fw=new THREE.Vector3();
+setInterval(()=>{if(!lbc||!inRoom||!lbc.isJoinedToRoom())return;const now=performance.now();
+if(inLobby&&!(window.__btm&&window.__btm.active)){camera.getWorldDirection(fw);lbc.raiseEvent(EV_STATE,{x:+head.x.toFixed(2),y:+head.y.toFixed(2),z:+head.z.toFixed(2),r:+Math.atan2(fw.x,fw.z).toFixed(2),c:window.__myCol?window.__myCol():'',l:1},{receivers:PH.LoadBalancing.Constants.ReceiverGroup.Others});wasLobby=true;sendNow=false}
+else if(window.__forest&&window.__forest.on){camera.getWorldDirection(fw);lbc.raiseEvent(EV_STATE,{x:+head.x.toFixed(2),y:+head.y.toFixed(2),z:+head.z.toFixed(2),r:+Math.atan2(fw.x,fw.z).toFixed(2),c:window.__myCol?window.__myCol():'',l:1,f:1,m:(window.__forest.mon&&!window.__forest.disguised)?1:0},{receivers:PH.LoadBalancing.Constants.ReceiverGroup.Others});wasLobby=true}
+else if(wasLobby||now-lastAway>1500){lbc.raiseEvent(EV_STATE,{l:0},{receivers:PH.LoadBalancing.Constants.ReceiverGroup.Others});wasLobby=false;lastAway=now}},100);
+// smooth + show remote frogs while I'm in the lobby
+const _lu3=lobbyUpdate;
+lobbyUpdate=function(dt,t){_lu3(dt,t)};
+window.__tickRemotes=function(dt){const k=Math.min(1,dt*10),pl=(window.__forest&&window.__forest.on)?'f':(inLobby&&!(window.__btm&&window.__btm.active))?'l':'';
+remotes.forEach(r=>{const p=r.f.root;if(!pl||!r.seen||r.pl!==pl){p.visible=false;return}p.visible=true;r.tag.visible=pl==='l';p.position.x+=(r.tx-p.position.x)*k;p.position.z+=(r.tz-p.position.z)*k;let d=r.tr-p.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));p.rotation.y+=d*k;p.scale.y=Math.min(1.15,Math.max(.5,r.ty/1.6))})};
+addEventListener('pagehide',()=>{try{lbc&&lbc.disconnect()}catch(e){}});
+})();
+
 // send my state ~10x/sec; tell others when I leave the lobby
 const fw=new THREE.Vector3();
 setInterval(()=>{if(!lbc||!inRoom||!lbc.isJoinedToRoom())return;const now=performance.now();
