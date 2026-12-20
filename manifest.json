@@ -1,0 +1,19 @@
+{
+  "name": "Froggy Hide",
+  "short_name": "Froggy Hide",
+  "description": "Welcome to Froggy Hide—a multiplayer VR frog horror-tag game built for fast movement, tense chases, and chaotic lobbies with friends.",
+  "start_url": "/[repo-name]/",
+  "scope": "/[repo-name]/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#1FC5D6",
+  "theme_color": "#17EA15",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/3069/3069170.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
