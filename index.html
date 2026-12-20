@@ -1542,4 +1542,15 @@ if(p&&!held)setFl(!on);
 held=p}catch(e){}},30);
 })();
 </script>
+  <script>
+/* ===== CONSTANT DIM AMBIENT LIGHT (all maps) ===== */
+(function(){
+const amb=new THREE.AmbientLight(0xd0d6e6,.1);
+scene.add(amb);
+setInterval(()=>{try{
+const forest=!!(window.__forest&&window.__forest.on);
+amb.intensity=forest?.9:.1;
+}catch(e){}},200);
+})();
+</script>
 </body></html>
