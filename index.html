@@ -1491,20 +1491,54 @@ window.__tickRemotes=function(dt){
 </script>
   <script>
 /* ===== FLASHLIGHT (all modes): Y on left controller, or Y key ===== */
+<script>
+/* ===== FLASHLIGHT + CHOSEN MONSTER BODY ===== */
 (function(){
+/* remove any older flashlight spotlight so there is only one */
 camera.children.filter(c=>c.isSpotLight).forEach(l=>{camera.remove(l);camera.remove(l.target)});
-const fl=new THREE.SpotLight(0xfff0cc,3.5,7.5,.5,.6,1);
+const fl=new THREE.SpotLight(0xfff4d8,6,0,.7,.4,0);
 fl.position.set(.05,-.12,0);fl.target.position.set(0,0,-1);fl.visible=false;
 camera.add(fl);camera.add(fl.target);
-let on=false,held=false,wasF=false;
-function set(v,quiet){on=v;fl.visible=v;if(!quiet)msg('Flashlight '+(v?'ON':'OFF'),1)}
+let on=false,held=false,wasF=false,boned=false,cur=null,orig={root:skm.root,anim:skm.anim};
+let base=null;
+function forestLight(){if(!(window.__forest&&window.__forest.on)||!base)return;hemi.intensity=on?base.h*1.8:base.h;scene.fog.density=on?Math.min(base.f,.035):base.f}
+function setFl(v,quiet){on=v;fl.visible=v;forestLight();if(!quiet)msg('Flashlight '+(v?'ON':'OFF'),1)}
+/* ---- clown body (the game only had skeleton + zombie bodies) ---- */
+function mkClown(){const g=new THREE.Group(),L3=c=>new THREE.MeshLambertMaterial({color:c}),wh=L3(0xf6f1ea),rd=L3(0xe02a3a),bl=L3(0x2f6fe0),yl=L3(0xffd23a),gr=L3(0x35c26a),or=L3(0xff7a1a),bk=new THREE.MeshBasicMaterial({color:0x111111});
+const hips=new THREE.Group();hips.position.y=.78;g.add(hips);
+const leg=(s,m)=>{const l=limb(.7,.09,m,s*.12,0,0);l.add(box(.16,.1,.34,rd,0,-.72,.08));hips.add(l);return l},Lg=[leg(-1,bl),leg(1,yl)];
+const up=new THREE.Group();hips.add(up);
+up.add(sph(.3,rd,0,.3,0,1,1.05,.85),sph(.05,yl,0,.42,.25),sph(.05,yl,0,.25,.25),sph(.05,yl,0,.08,.25));
+const hd=new THREE.Group();hd.position.y=.8;up.add(hd);
+hd.add(sph(.2,wh,0,0,0,1,1.1,1),sph(.055,rd,0,-.03,.2),sph(.03,bk,-.07,.05,.18),sph(.03,bk,.07,.05,.18),box(.16,.03,.02,rd,0,-.1,.19),sph(.11,or,-.22,.08,0),sph(.11,gr,.22,.08,0),sph(.1,bl,-.19,.2,0),sph(.1,rd,.19,.2,0));
+const hat=new THREE.Mesh(new THREE.ConeGeometry(.14,.3,10),yl);hat.position.set(0,.38,0);hd.add(hat);
+const arm=s=>{const a=limb(.6,.05,gr,s*.36,.62,0);a.add(sph(.07,wh,0,-.62,0));up.add(a);return a},A=[arm(-1),arm(1)];
+return{root:g,anim(ph,a,t){const s=Math.sin(ph);Lg[0].rotation.x=s*.8*a;Lg[1].rotation.x=-s*.8*a;A[0].rotation.x=-s*.7*a;A[1].rotation.x=s*.7*a;hips.position.y=.78+Math.abs(Math.cos(ph))*.05*a;hd.rotation.z=Math.sin(ph*.5)*.08*a}}}
+/* ---- which monster did you buy and equip? (saved by the Monster Room) ---- */
+function picked(){try{const s=JSON.parse(localStorage.getItem('brrm')||'null');if(s&&s.me)return s.me}catch(e){}return'zombie'}
+const COL={zombie:0x7fa36a,clown:0xffd9ec,skeleton:0xe6dfc6},cache={};
+function applyBody(){const m=picked();if(m===cur)return;cur=m;
+const old=skm.root;scene.remove(old);
+let r,a;
+if(m==='skeleton'){r=orig.root;a=orig.anim}
+else{const c=cache[m]||(cache[m]=(m==='clown'?mkClown():mkZomb()));
+if(!c.ready){c.root.scale.setScalar(m==='clown'?1.84:1.67);c.root.updateMatrixWorld(true);const p=new THREE.Vector3();c.root.traverse(o=>{if(o.isMesh){o.getWorldPosition(p);if(p.y>2.5)o.layers.set(6)}});c.ready=true}
+r=c.root;a=c.anim}
+skm.root=r;skm.anim=a;scene.add(r);r.visible=false;boneM.color.setHex(COL[m]||0xe6dfc6)}
+/* ---- show the chosen monster body when you are the monster (maze Monster Mode and forest matches) ---- */
+const _av=avatar;
+avatar=function(){_av();const fm=!!(window.__forest&&window.__forest.on&&window.__forest.mon);
+if(fm){torso.visible=false;tAnchor.visible=false;skm.root.visible=renderer.xr.isPresenting;if(!boned){boned=true;applyBody();setBone(true)}}else boned=false};
 setInterval(()=>{try{
+const fm=!!(window.__forest&&window.__forest.on&&window.__forest.mon);
+if(mode==='monster'||fm)applyBody();
 const f=!!(window.__forest&&window.__forest.on);
-if(f&&!wasF)set(true,true);
+if(!f)base=null;
+if(f&&!wasF){base={h:hemi.intensity,f:scene.fog.density};setFl(true,true)}
 wasF=f;
 let p=!!keys.KeyY;
 for(let i=0;i<2;i++){const s=ctl[i].userData.src,b=s&&s.gamepad&&s.gamepad.buttons[5];if(s&&s.handedness==='left'&&b&&b.pressed)p=true}
-if(p&&!held)set(!on);
+if(p&&!held)setFl(!on);
 held=p}catch(e){}},30);
 })();
 </script>
