@@ -1553,4 +1553,120 @@ amb.intensity=forest?.9:.1;
 }catch(e){}},200);
 })();
 </script>
+<script>
+/* ===== PHYSICAL LOBBY KEYBOARD (Gorilla Tag style) ===== */
+(function(){
+if(!window.__pressKey){console.warn('Physical keyboard: add the one-line window.__pressKey edit first.');return}
+const V=THREE.Vector3,P=.07,TOPZ=.03,TRAVEL=.014,FINGER=.08,W=11.5*P+.04,HH=5*P+.04;
+const ARW={UP:0,RIGHT:Math.PI/2,DOWN:Math.PI,LEFT:-Math.PI/2};
+const pcG=lobby.children.find(g=>g.isGroup&&g.children.some(c=>c.isGroup&&c.rotation.order==='YXZ'));
+if(pcG){const old=pcG.children.find(c=>c.isGroup&&c.rotation.order==='YXZ');if(old)old.children.forEach(c=>{c.position.y=-500})}
+const kb=new THREE.Group();kb.rotation.order='YXZ';kb.rotation.set(-.7,-Math.PI/2,0);kb.position.set(12.55,1.05,7);lobby.add(kb);
+kb.add(new THREE.Mesh(new THREE.BoxGeometry(W,HH,.02),new THREE.MeshLambertMaterial({color:0x10151f})));
+const rim=new THREE.Mesh(new THREE.BoxGeometry(W+.02,HH+.02,.012),new THREE.MeshBasicMaterial({color:0x35e6ff}));rim.position.z=-.012;kb.add(rim);
+lobby.add(cyl(.035,.045,.95,new THREE.MeshLambertMaterial({color:0x6b6f7d}),12.72,.475,7));
+const KS=[],tops=[],bodyM=new THREE.MeshLambertMaterial({color:0x0d1118});
+function lab(k,w,pr){const c=document.createElement('canvas');c.width=Math.round(128*w);c.height=128;const x=c.getContext('2d'),ar=ARW[k]!==undefined,sp=k.length>1&&!ar;
+x.fillStyle=pr?'#35e6ff':ar?'#2f4a3a':sp?'#3a2f55':'#232b3d';x.fillRect(0,0,c.width,128);x.strokeStyle='rgba(255,255,255,.3)';x.lineWidth=4;x.strokeRect(2,2,c.width-4,124);
+x.fillStyle=pr?'#06202a':'#e8eefc';x.textAlign='center';
+if(ar){x.save();x.translate(c.width/2,64);x.rotate(ARW[k]);x.beginPath();x.moveTo(0,-34);x.lineTo(-34,26);x.lineTo(34,26);x.closePath();x.fill();x.restore()}
+else{x.font='bold '+(sp?40:74)+'px system-ui,sans-serif';x.fillText(k,c.width/2,sp?80:90)}
+return new THREE.CanvasTexture(c)}
+function addKey(name,xs,w,r){const cx=(xs+w/2-5.75)*P,cy=(2-r)*P,g=new THREE.Group();g.position.set(cx,cy,0);
+const body=new THREE.Mesh(new THREE.BoxGeometry(w*P-.008,P-.008,.02),bodyM);body.position.z=.02;
+const tn=lab(name,w,false),tp=lab(name,w,true),top=new THREE.Mesh(new THREE.PlaneGeometry(w*P-.012,P-.012),new THREE.MeshBasicMaterial({map:tn}));top.position.z=.0305;
+g.add(body,top);kb.add(g);const k={name,cx,cy,hw:w*P/2,hh:P/2,g,top,tn,tp,tgt:0,dep:0,p:false};top.userData.key=k;tops.push(top);KS.push(k)}
+const ROWS=[[0,[...'0123456789'].map(c=>[c,1]).concat([['BACK',1.5]])],[0,[['TAB',1.5]].concat([...'QWERTYUIOP'].map(c=>[c,1]))],[0,[...'ASDFGHJKL'].map(c=>[c,1]).concat([['ENTER',2.5]])],[1.5,[...'ZXCVBNM'].map(c=>[c,1])]];
+ROWS.forEach(([off,row],r)=>{let x=off;row.forEach(([k,w])=>{addKey(k,x,w,r);x+=w})});
+[['UP',9.5,3],['LEFT',8.5,4],['DOWN',9.5,4],['RIGHT',10.5,4]].forEach(([k,c,r])=>addKey(k,c,1,r));
+const dots=[0,1].map(()=>{const m=new THREE.Mesh(new THREE.SphereGeometry(.011,10,8),new THREE.MeshBasicMaterial({color:0x35e6ff,depthTest:false}));m.renderOrder=999;m.visible=false;lobby.add(m);return m});
+const ST=[{k:null,down:false,armed:false},{k:null,down:false,armed:false}],tip=new V(),loc=new V(),pp=new V(),qq=new THREE.Quaternion(),ss=new V(),ff=new V();
+function tipOf(i){ctl[i].matrixWorld.decompose(pp,qq,ss);ff.set(0,0,-1).applyQuaternion(qq);tip.copy(pp).addScaledVector(ff,FINGER);tip.sub(head).multiplyScalar(ARM).add(head)}
+setInterval(()=>{try{
+const act=renderer.xr.isPresenting&&inLobby&&lobby.visible&&!(window.__btm&&window.__btm.active);
+KS.forEach(k=>{k.tgt=0});
+for(let i=0;i<2;i++){const s=ST[i],d=dots[i];
+if(!act||!ctl[i].userData.src){d.visible=false;s.k=null;s.down=false;continue}
+tipOf(i);kb.worldToLocal(loc.copy(tip));
+const near=Math.abs(loc.x)<W/2+.1&&Math.abs(loc.y)<HH/2+.1&&loc.z>-.04&&loc.z<.15;
+d.visible=near;d.position.copy(tip);
+let hit=null;
+if(near&&loc.z>-.02){for(const k of KS)if(Math.abs(loc.x-k.cx)<=k.hw&&Math.abs(loc.y-k.cy)<=k.hh){hit=k;break}}
+if(hit!==s.k){s.k=hit;s.down=false;s.armed=!!hit&&loc.z>TOPZ-.006}
+if(hit){const dp=Math.max(0,Math.min(TRAVEL,TOPZ-loc.z));hit.tgt=Math.max(hit.tgt,dp);
+if(s.down){if(dp<.004)s.down=false}
+else if(dp>=.009&&s.armed){s.down=true;s.armed=false;window.__pressKey(hit.name);pulse(i)}
+else if(dp<.004)s.armed=true}}
+KS.forEach(k=>{k.dep+=(k.tgt-k.dep)*.6;k.g.position.z=-k.dep;const pr=k.dep>.007;if(pr!==k.p){k.p=pr;k.top.material.map=pr?k.tp:k.tn}})
+}catch(e){}},16);
+const rc=new THREE.Raycaster(),m2=new THREE.Vector2(),dom=renderer.domElement;let d0=null;
+dom.addEventListener('pointerdown',e=>{d0=[e.clientX,e.clientY]});
+dom.addEventListener('pointerup',e=>{if(!d0||renderer.xr.isPresenting||!inLobby||!lobby.visible||(window.__btm&&window.__btm.active))return;if(Math.hypot(e.clientX-d0[0],e.clientY-d0[1])>5)return;
+m2.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);rc.setFromCamera(m2,camera);const h=rc.intersectObjects(tops)[0];
+if(h){const k=h.object.userData.key;window.__pressKey(k.name);k.dep=TRAVEL;if(navigator.vibrate)navigator.vibrate(12)}});
+})();
+</script>
+  <script>
+/* ===== GIFT CODES panel + OWNER shirt ===== */
+(function(){
+const HASH='dfaec1a7eac72d70b23edd68f1b27c8399e6bf4d6cf0d6b4296c1c74336ec95f',KEY='brrown',BIG=999999999999,PW=1.4,CW=640,CH=400,PH=PW*CH/CW;
+let owner=false;try{owner=localStorage.getItem(KEY)==='1'}catch(e){}
+const OWNER_SHIRT={id:'owner',n:'OWNER',p:0,col:0x111111,s:[['b',0xffc93c,.36,.045,.03,0,-.16,.175],['b',0xffc93c,.36,.045,.03,0,.28,.175],['s',0xffc93c,.05,-.2,.1,.16],['s',0xffc93c,.05,.2,.1,.16]]};
+const tc=document.createElement('canvas');tc.width=256;tc.height=64;{const x=tc.getContext('2d');x.fillStyle='#ffc93c';x.font='bold 48px system-ui,sans-serif';x.textAlign='center';x.fillText('OWNER',128,50)}
+const TXT=new THREE.Mesh(new THREE.PlaneGeometry(.32,.08),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(tc),transparent:true}));TXT.name='ownertxt';TXT.position.set(0,.1,.19);
+const _dA=dressAll;
+dressAll=function(){_dA();for(const p of[mq.bodyAnchor,tAnchor]){const o=p.getObjectByName('ownertxt');if(o)p.remove(o);if(owner&&eq.shirt==='owner')p.add(TXT.clone())}};
+function addShirt(){if(!ITEMS.shirt.some(i=>i.id==='owner'))ITEMS.shirt.push(OWNER_SHIRT);own.add('owner')}
+function grant(){owner=true;window.__owner=true;try{localStorage.setItem(KEY,'1')}catch(e){}addShirt();eq.shirt='owner';coins=BIG;save();dressAll();drawPanel()}
+if(owner){window.__owner=true;addShirt();dressAll()}
+setInterval(()=>{if(owner&&coins!==BIG){coins=BIG;save()}},500);
+const cv=document.createElement('canvas');cv.width=CW;cv.height=CH;const g=cv.getContext('2d'),tex=new THREE.CanvasTexture(cv);
+const panel=new THREE.Mesh(new THREE.PlaneGeometry(PW,PH),new THREE.MeshBasicMaterial({map:tex}));panel.position.set(LW-.08,1.5,9.6);panel.rotation.y=-Math.PI/2;lobby.add(panel);
+lobby.add(box(.04,PH+.08,PW+.08,new THREE.MeshBasicMaterial({color:0xffc93c}),LW-.04,1.5,9.6));
+let code='',status='Poke the box, then type on the keyboard.',focus=false,dirty=true,blink=true;
+const say=s=>{status=s;dirty=true};
+function draw(){g.fillStyle='#10151f';g.fillRect(0,0,CW,CH);g.textAlign='left';g.fillStyle='#ffc93c';g.font='bold 54px system-ui,sans-serif';g.fillText('GIFT CODES',40,78);
+g.textAlign='right';g.font='bold 30px system-ui,sans-serif';g.fillStyle=owner?'#7dffb0':'#5b6478';g.fillText(owner?'OWNER \u2713':'NOT OWNER',600,70);
+g.textAlign='left';g.fillStyle='#9fb0d0';g.font='24px system-ui,sans-serif';g.fillText('Enter a code and press REDEEM',40,112);
+g.fillStyle='#0c1220';g.fillRect(40,130,560,80);g.strokeStyle=focus?'#35e6ff':'#3a4560';g.lineWidth=focus?6:3;g.strokeRect(40,130,560,80);
+g.fillStyle='#fff';g.font='bold 52px monospace';g.fillText(code,56,190);if(focus&&blink){const w=g.measureText(code).width;g.fillStyle='#35e6ff';g.fillRect(58+w,146,4,50)}
+if(!code&&!focus){g.fillStyle='#5b6478';g.font='28px system-ui,sans-serif';g.fillText('poke here to type',56,182)}
+g.fillStyle='#1f7a4a';g.fillRect(40,240,270,70);g.fillStyle='#fff';g.font='bold 34px system-ui,sans-serif';g.textAlign='center';g.fillText('REDEEM',175,288);
+g.fillStyle=focus?'#7a3a1f':'#232b3d';g.fillRect(330,240,270,70);g.fillStyle='#fff';g.fillText(focus?'STOP TYPING':'CLEAR',465,288);
+g.textAlign='left';g.fillStyle='#ffd84a';g.font='24px system-ui,sans-serif';g.fillText(status,40,352);if(focus){g.fillStyle='#35e6ff';g.fillText('Keyboard input goes to this box',40,384)}
+tex.needsUpdate=true;dirty=false}
+async function sha(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+async function redeem(){const c=code.trim().toLowerCase();if(!c){say('Type a code first.');return}
+if(!(window.crypto&&crypto.subtle)){say('Codes need a secure (https) page.');return}
+const h=await sha(c);
+if(h===HASH){if(owner)say('Already redeemed. You are the Owner.');else{grant();say('OWNER unlocked! Infinite coins + OWNER shirt.');msg('OWNER unlocked! Infinite coins + OWNER shirt equipped.',5)}code='';focus=false}
+else say('Invalid code.');dirty=true}
+function typeKey(k){slap(.12);if(k==='BACK')code=code.slice(0,-1);else if(k==='ENTER')redeem();else if(k.length===1&&/[A-Z0-9]/.test(k)&&code.length<16)code+=k;dirty=true}
+function press(x,y){if(x>=40&&x<=600&&y>=130&&y<=210){focus=!focus;say(focus?'Typing here. Use the keyboard.':'Keyboard goes back to the terminal.');return true}
+if(x>=40&&x<=310&&y>=240&&y<=310){redeem();return true}
+if(x>=330&&x<=600&&y>=240&&y<=310){if(focus){focus=false;say('Keyboard goes back to the terminal.')}else{code='';say('Cleared.')}return true}return false}
+const _pk=window.__pressKey;
+if(_pk)window.__pressKey=function(k){if(focus&&inLobby&&lobby.visible)typeKey(k);else _pk(k)};
+else console.warn('Gift codes: add the window.__pressKey line to type with the in-game keyboard.');
+window.addEventListener('keydown',e=>{if(!focus||!inLobby||!lobby.visible)return;let k=null;if(e.key==='Backspace')k='BACK';else if(e.key==='Enter')k='ENTER';else if(/^[a-zA-Z0-9]$/.test(e.key))k=e.key.toUpperCase();if(k){typeKey(k);e.preventDefault();e.stopImmediatePropagation()}},true);
+const V=THREE.Vector3,tip=new V(),loc=new V(),pp=new V(),qq=new THREE.Quaternion(),ss=new V(),ff=new V(),armed=[true,true],cd=[0,0];
+function tipOf(i){ctl[i].matrixWorld.decompose(pp,qq,ss);ff.set(0,0,-1).applyQuaternion(qq);tip.copy(pp).addScaledVector(ff,.08);tip.sub(head).multiplyScalar(ARM).add(head)}
+let bt=0;
+setInterval(()=>{try{
+const on=inLobby&&lobby.visible&&!(window.__btm&&window.__btm.active);
+if(!on&&focus){focus=false;dirty=true}
+bt+=16;if(bt>=400){bt=0;blink=!blink;if(focus)dirty=true}
+if(dirty)draw();
+if(!on||!renderer.xr.isPresenting)return;
+panel.updateWorldMatrix(true,false);const now=performance.now();
+for(let i=0;i<2;i++){if(!ctl[i].userData.src)continue;tipOf(i);loc.copy(tip);panel.worldToLocal(loc);
+if(Math.abs(loc.x)<PW/2&&Math.abs(loc.y)<PH/2){if(loc.z>.06)armed[i]=true;else if(loc.z<.03&&loc.z>-.15&&armed[i]&&now>=cd[i]){armed[i]=false;cd[i]=now+350;if(press((loc.x/PW+.5)*CW,(.5-loc.y/PH)*CH))pulse(i)}}else armed[i]=true}
+}catch(e){}},16);
+const rc=new THREE.Raycaster(),m2=new THREE.Vector2(),dom=renderer.domElement;let d0=null;
+dom.addEventListener('pointerdown',e=>{d0=[e.clientX,e.clientY]});
+dom.addEventListener('pointerup',e=>{if(!d0||renderer.xr.isPresenting||!inLobby||!lobby.visible||(window.__btm&&window.__btm.active))return;if(Math.hypot(e.clientX-d0[0],e.clientY-d0[1])>5)return;
+m2.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);rc.setFromCamera(m2,camera);const h=rc.intersectObject(panel)[0];if(h&&h.uv&&press(h.uv.x*CW,(1-h.uv.y)*CH)&&navigator.vibrate)navigator.vibrate(12)});
+draw();
+})();
+</script>
 </body></html>
