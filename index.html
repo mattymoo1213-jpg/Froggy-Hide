@@ -1669,4 +1669,56 @@ m2.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);rc.setFromCamera(m
 draw();
 })();
 </script>
+  <script>
+/* ===== OWNER VR MOD MENU ===== */
+(function(){
+const V=THREE.Vector3,CW=512,CH=640,PW=.3,PH=.375;
+const M=[
+{name:'FLY',lab:'Fly speed',min:2,max:30,v:10,step:1,fmt:v=>v.toFixed(0)+' m/s',on:false},
+{name:'LONG ARMS',lab:'Arm reach',min:1,max:8,v:3,step:.1,fmt:v=>v.toFixed(1)+'x',on:false},
+{name:'SPEED BOOST',lab:'Boost',min:1,max:6,v:2,step:.1,fmt:v=>v.toFixed(1)+'x',on:false}];
+const cv=document.createElement('canvas');cv.width=CW;cv.height=CH;const g=cv.getContext('2d'),tex=new THREE.CanvasTexture(cv);
+const panel=new THREE.Mesh(new THREE.PlaneGeometry(PW,PH),new THREE.MeshBasicMaterial({map:tex,transparent:true,depthTest:false}));panel.renderOrder=998;panel.visible=false;scene.add(panel);
+const dot=new THREE.Mesh(new THREE.SphereGeometry(.011,10,8),new THREE.MeshBasicMaterial({color:0x35e6ff,depthTest:false}));dot.renderOrder=999;dot.visible=false;scene.add(dot);
+let dirty=true;
+function draw(){g.fillStyle='#10151f';g.fillRect(0,0,CW,CH);g.strokeStyle='#ffc93c';g.lineWidth=6;g.strokeRect(3,3,CW-6,CH-6);
+g.fillStyle='#ffc93c';g.font='bold 42px system-ui,sans-serif';g.textAlign='center';g.fillText('OWNER MOD MENU',256,60);
+M.forEach((m,r)=>{const y=90+r*170;g.fillStyle=m.on?'#1f7a4a':'#2a3247';g.fillRect(24,y,464,64);g.fillStyle='#fff';g.font='bold 34px system-ui,sans-serif';g.textAlign='left';g.fillText(m.name,44,y+44);
+g.textAlign='right';g.fillStyle=m.on?'#9fe8c0':'#8a93a8';g.fillText(m.on?'ON':'OFF',468,y+44);
+g.textAlign='left';g.fillStyle='#b9c4de';g.font='24px system-ui,sans-serif';g.fillText(m.lab+': '+m.fmt(m.v),40,y+104);
+g.fillStyle='#232b3d';g.fillRect(40,y+116,432,26);const t=(m.v-m.min)/(m.max-m.min);g.fillStyle='#35e6ff';g.fillRect(40,y+116,432*t,26);g.fillStyle='#fff';g.beginPath();g.arc(40+432*t,y+129,20,0,7);g.fill()});
+g.textAlign='center';g.fillStyle='#6b7388';g.font='20px system-ui,sans-serif';g.fillText('X (left) closes  -  right stick flies',256,624);
+tex.needsUpdate=true;dirty=false}
+const tip=new V(),loc=new V(),pp=new V(),qq=new THREE.Quaternion(),ss=new V(),fwd=new V(),hand=new V();
+let last=performance.now(),menuOpen=false,xHeld=false,armed=true,cd=0,wasArms=false,wasSpd=false,gameSp=1,appliedSp=null;
+function hands(){let L=-1,R=-1;for(let i=0;i<2;i++){const s=ctl[i].userData.src;if(!s)continue;if(s.handedness==='left')L=i;else if(s.handedness==='right')R=i}return[L,R]}
+function resetMods(){if(wasArms){ARM=(mode==='monster')?2:1.6;wasArms=false}if(wasSpd){spdMul=gameSp;wasSpd=false;appliedSp=null}}
+function tick(){const now=performance.now(),dt=Math.min(.05,(now-last)/1000);last=now;
+const owner=window.__owner===true,xr=renderer.xr.isPresenting;
+if(!owner||!xr){panel.visible=false;dot.visible=false;menuOpen=false;if(wasArms||wasSpd)resetMods();return}
+const[L,R]=hands();
+if(L>=0){const gp=ctl[L].userData.src.gamepad,b=gp&&gp.buttons[4],p=!!(b&&b.pressed);if(p&&!xHeld){menuOpen=!menuOpen;dirty=true}xHeld=p}
+if(M[1].on){ARM=M[1].v;wasArms=true}else if(wasArms){ARM=(mode==='monster')?2:1.6;wasArms=false}
+if(M[2].on){if(!wasSpd||spdMul!==appliedSp)gameSp=spdMul;appliedSp=gameSp*M[2].v;spdMul=appliedSp;wasSpd=true}else if(wasSpd){spdMul=gameSp;wasSpd=false;appliedSp=null}
+if(M[0].on&&R>=0){const gp=ctl[R].userData.src.gamepad,ax=gp&&gp.axes,sy=ax&&ax.length>3?-ax[3]:0;
+if(Math.abs(sy)>.15){ctl[R].matrixWorld.decompose(pp,qq,ss);fwd.set(0,0,-1).applyQuaternion(qq);vel.copy(fwd).multiplyScalar(sy*M[0].v)}else vel.set(0,G*dt,0)}
+panel.visible=menuOpen&&L>=0;dot.visible=panel.visible&&R>=0;
+if(!panel.visible)return;
+hand.copy(vh[L]).add(rig.position);panel.position.set(hand.x,hand.y+.22,hand.z);panel.lookAt(head);panel.updateMatrixWorld(true);
+if(dirty)draw();
+if(R<0)return;
+ctl[R].matrixWorld.decompose(pp,qq,ss);fwd.set(0,0,-1).applyQuaternion(qq);tip.copy(pp).addScaledVector(fwd,.08);tip.sub(head).multiplyScalar(ARM).add(head);dot.position.copy(tip);
+loc.copy(tip);panel.worldToLocal(loc);
+if(Math.abs(loc.x)<PW/2&&Math.abs(loc.y)<PH/2){const px=(loc.x/PW+.5)*CW,py=(.5-loc.y/PH)*CH;
+if(loc.z>.06)armed=true;
+else if(loc.z<.04&&loc.z>-.12&&px>=24&&px<=488){
+for(let r=0;r<3;r++){const y=90+r*170,m=M[r];
+if(py>=y+84&&py<=y+156){const t=Math.max(0,Math.min(1,(px-40)/432)),v=m.min+Math.round((t*(m.max-m.min))/m.step)*m.step;if(v!==m.v){m.v=Math.min(m.max,v);dirty=true}}
+else if(py>=y&&py<=y+64&&armed&&now>=cd){armed=false;cd=now+350;m.on=!m.on;dirty=true;pulse(R)}}}}
+else armed=true}
+const _av=avatar;
+avatar=function(){_av();try{tick()}catch(e){}};
+draw();
+})();
+</script>
 </body></html>
