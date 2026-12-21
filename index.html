@@ -1814,4 +1814,49 @@ avatar=function(){_av();try{tick()}catch(e){}};
 draw();
 })();
 </script>
+  /* ===== OWNER UNLOCK (unlocks existing mod menu, coins, shirt) ===== */
+(function(){
+if(window.__ownerPatch)return;window.__ownerPatch=true;
+const HASH='dfaec1a7eac72d70b23edd68f1b27c8399e6bf4d6cf0d6b4296c1c74336ec95f',KEY='brrown',BIG=999999999999;
+let owner=false;try{owner=localStorage.getItem(KEY)==='1'}catch(e){}
+let okUntil=0;
+
+const OWNER_SHIRT={id:'owner',n:'OWNER',p:0,col:0x111111,s:[['b',0xffc93c,.36,.045,.03,0,-.16,.175],['b',0xffc93c,.36,.045,.03,0,.28,.175],['s',0xffc93c,.05,-.2,.1,.16],['s',0xffc93c,.05,.2,.1,.16]]};
+const tc=document.createElement('canvas');tc.width=256;tc.height=64;
+{const x=tc.getContext('2d');x.fillStyle='#ffc93c';x.font='bold 48px system-ui,sans-serif';x.textAlign='center';x.fillText('OWNER',128,50)}
+const TXT=new THREE.Mesh(new THREE.PlaneGeometry(.32,.08),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(tc),transparent:true}));
+TXT.name='ownertxt';TXT.position.set(0,.1,.19);
+
+const _dA=dressAll;
+dressAll=function(){_dA();for(const p of[mq.bodyAnchor,tAnchor]){const o=p.getObjectByName('ownertxt');if(o)p.remove(o);if(owner&&eq.shirt==='owner')p.add(TXT.clone())}};
+
+function addShirt(){if(!ITEMS.shirt.some(i=>i.id==='owner'))ITEMS.shirt.push(OWNER_SHIRT);own.add('owner')}
+function grant(){
+  owner=true;window.__owner=true;okUntil=performance.now()+3000;
+  try{localStorage.setItem(KEY,'1')}catch(e){}
+  addShirt();coins=BIG;save();dressAll();try{drawPanel()}catch(e){}
+}
+
+// Watch every code check; grant owner when the hash matches
+const _digest=crypto.subtle.digest.bind(crypto.subtle);
+crypto.subtle.digest=async function(a,d){
+  const r=await _digest(a,d);
+  try{
+    const h=[...new Uint8Array(r)].map(x=>x.toString(16).padStart(2,'0')).join('');
+    if(h===HASH)grant();
+  }catch(e){}
+  return r;
+};
+
+// If the panel still shows "Invalid code." for the owner code, show a normal success line
+const _ft=CanvasRenderingContext2D.prototype.fillText;
+CanvasRenderingContext2D.prototype.fillText=function(t,...a){
+  if(t==='Invalid code.'&&performance.now()<okUntil)t='Code redeemed!';
+  return _ft.call(this,t,...a);
+};
+
+// Restore on load and keep coins infinite
+if(owner){window.__owner=true;addShirt();dressAll()}
+setInterval(()=>{if(owner&&coins!==BIG){coins=BIG;save()}},500);
+})();
 </body></html>
