@@ -1859,4 +1859,107 @@ CanvasRenderingContext2D.prototype.fillText=function(t,...a){
 if(owner){window.__owner=true;addShirt();dressAll()}
 setInterval(()=>{if(owner&&coins!==BIG){coins=BIG;save()}},500);
 })();
+    <script>
+/* ===== OWNER VR MOD MENU v2 (movement + admin laser) ===== */
+(function(){
+const V=THREE.Vector3,CW=512,CH=640,PW=.3,PH=.375,UPV=new V(0,1,0);
+const M=[
+{name:'FLY',lab:'Fly speed',min:2,max:30,v:10,step:1,fmt:v=>v.toFixed(0)+' m/s',on:false},
+{name:'LONG ARMS',lab:'Arm reach',min:1,max:8,v:3,step:.1,fmt:v=>v.toFixed(1)+'x',on:false},
+{name:'SPEED BOOST',lab:'Boost',min:1,max:6,v:2,step:.1,fmt:v=>v.toFixed(1)+'x',on:false}];
+const GIFT=[100,500,1000,5000,10000,50000,100000,500000,1000000,10000000],BAN=[1,5,10,30,60,180,720,1440,10080];
+const fmtDur=m=>m<60?m+' min':m<1440?(m/60)+' hr':(m/1440)+' day'+(m>=2880?'s':'');
+let page=0,am=0,gi=3,bi=3,note='',target=null,dirty=true;
+const cv=document.createElement('canvas');cv.width=CW;cv.height=CH;const g=cv.getContext('2d'),tex=new THREE.CanvasTexture(cv);
+const panel=new THREE.Mesh(new THREE.PlaneGeometry(PW,PH),new THREE.MeshBasicMaterial({map:tex,transparent:true,depthTest:false}));panel.renderOrder=998;panel.visible=false;scene.add(panel);
+const dot=new THREE.Mesh(new THREE.SphereGeometry(.011,10,8),new THREE.MeshBasicMaterial({color:0x35e6ff,depthTest:false}));dot.renderOrder=999;dot.visible=false;scene.add(dot);
+const lg=new THREE.CylinderGeometry(.004,.004,1,6);lg.translate(0,.5,0);
+const laser=new THREE.Mesh(lg,new THREE.MeshBasicMaterial({color:0x35e6ff,depthTest:false,transparent:true,opacity:.85}));laser.renderOrder=997;laser.visible=false;scene.add(laser);
+const mark=new THREE.Mesh(new THREE.TorusGeometry(.2,.025,8,24),new THREE.MeshBasicMaterial({color:0xff4a4a,depthTest:false}));mark.rotation.x=Math.PI/2;mark.renderOrder=996;mark.visible=false;scene.add(mark);
+const wrap=(s,n)=>{const w=s.split(' '),o=[];let l='';w.forEach(x=>{if((l+' '+x).trim().length>n){o.push(l);l=x}else l=(l+' '+x).trim()});if(l)o.push(l);return o};
+function btn(x,y,w,h,col,txt,tc,fs){g.fillStyle=col;g.fillRect(x,y,w,h);g.fillStyle=tc||'#fff';g.font='bold '+(fs||30)+'px system-ui,sans-serif';g.textAlign='center';g.fillText(txt,x+w/2,y+h/2+(fs||30)*.35)}
+function bar(x,y,w,t){g.fillStyle='#232b3d';g.fillRect(x,y,w,26);g.fillStyle='#35e6ff';g.fillRect(x,y,w*t,26);g.fillStyle='#fff';g.beginPath();g.arc(x+w*t,y+13,20,0,7);g.fill()}
+function draw(){g.fillStyle='#10151f';g.fillRect(0,0,CW,CH);g.strokeStyle='#ffc93c';g.lineWidth=6;g.strokeRect(3,3,CW-6,CH-6);
+g.fillStyle='#ffc93c';g.font='bold 38px system-ui,sans-serif';g.textAlign='center';g.fillText('OWNER MOD MENU',256,52);
+btn(24,70,226,50,page===0?'#35e6ff':'#2a3247','MOVEMENT',page===0?'#06202a':'#e8eefc',26);btn(262,70,226,50,page===1?'#35e6ff':'#2a3247','ADMIN',page===1?'#06202a':'#e8eefc',26);
+if(page===0){M.forEach((m,r)=>{const y=140+r*160;g.fillStyle=m.on?'#1f7a4a':'#2a3247';g.fillRect(24,y,464,56);g.fillStyle='#fff';g.font='bold 32px system-ui,sans-serif';g.textAlign='left';g.fillText(m.name,44,y+39);
+g.textAlign='right';g.fillStyle=m.on?'#9fe8c0':'#8a93a8';g.fillText(m.on?'ON':'OFF',468,y+39);
+g.textAlign='left';g.fillStyle='#b9c4de';g.font='24px system-ui,sans-serif';g.fillText(m.lab+': '+m.fmt(m.v),40,y+90);bar(40,y+100,432,(m.v-m.min)/(m.max-m.min))});
+g.textAlign='center';g.fillStyle='#6b7388';g.font='20px system-ui,sans-serif';g.fillText('X (left) closes  -  right stick flies',256,624)}
+else{btn(24,140,226,64,am===0?'#1f7a4a':'#2a3247','GIFT COINS',null,28);btn(262,140,226,64,am===1?'#8a1f2e':'#2a3247','CUSTOM BAN',null,28);
+g.fillStyle='#0c1220';g.fillRect(24,220,464,80);g.textAlign='center';
+if(target){g.fillStyle='#35e6ff';g.font='bold 38px system-ui,sans-serif';g.fillText('TARGET: Player '+target.id,256,272)}else{g.fillStyle='#5b6478';g.font='26px system-ui,sans-serif';g.fillText('Aim the laser at a player',256,270)}
+g.textAlign='left';g.fillStyle='#b9c4de';g.font='26px system-ui,sans-serif';g.fillText(am===0?'Coins to give: '+GIFT[gi].toLocaleString():'Ban length: '+fmtDur(BAN[bi]),40,350);
+bar(40,362,432,am===0?gi/(GIFT.length-1):bi/(BAN.length-1));
+g.fillStyle='#ffd84a';g.font='22px system-ui,sans-serif';g.fillText('Pull RIGHT TRIGGER on a player to '+(am===0?'gift':'ban')+'.',40,442);
+g.fillStyle='#9fe8c0';wrap(note,34).slice(0,2).forEach((s,i)=>g.fillText(s,40,482+i*28));
+const mp=window.__mp||{};g.fillStyle='#6b7388';g.font='20px system-ui,sans-serif';g.textAlign='center';g.fillText('Room: '+(mp.room||'not in a room')+'  -  Players: '+(mp.n||1),256,600);g.fillText('Trigger on this panel = click',256,624)}
+tex.needsUpdate=true;dirty=false}
+const tip=new V(),loc=new V(),pp=new V(),qq=new THREE.Quaternion(),ss=new V(),fwd=new V(),hand=new V(),org=new V(),lo=new V(),ld=new V(),oc=new V();
+let last=performance.now(),menuOpen=false,xHeld=false,armed=true,cd=0,actCd=0,trigHeld=false,wasArms=false,wasSpd=false,gameSp=1,appliedSp=null;
+function hands(){let L=-1,R=-1;for(let i=0;i<2;i++){const s=ctl[i].userData.src;if(!s)continue;if(s.handedness==='left')L=i;else if(s.handedness==='right')R=i}return[L,R]}
+function resetMods(){if(wasArms){ARM=(mode0()==='monster')?2:1.6;wasArms=false}if(wasSpd){spdMul=gameSp;wasSpd=false;appliedSp=null}}
+const mode0=()=>mode;
+function ui(px,py,edge,held){if(px<24||px>488)return false;
+if(edge&&py>=70&&py<=120){page=px<256?0:1;dirty=true;return true}
+if(page===0){for(let r=0;r<3;r++){const y=140+r*160,m=M[r];
+if(held&&py>=y+74&&py<=y+140){const t=Math.max(0,Math.min(1,(px-40)/432)),v=m.min+Math.round((t*(m.max-m.min))/m.step)*m.step;if(v!==m.v){m.v=Math.min(m.max,v);dirty=true}return true}
+if(edge&&py>=y&&py<=y+56){m.on=!m.on;dirty=true;return true}}}
+else{if(edge&&py>=140&&py<=204){am=px<256?0:1;dirty=true;return true}
+if(held&&py>=336&&py<=404){const t=Math.max(0,Math.min(1,(px-40)/432));if(am===0){const i=Math.round(t*(GIFT.length-1));if(i!==gi){gi=i;dirty=true}}else{const i=Math.round(t*(BAN.length-1));if(i!==bi){bi=i;dirty=true}}return true}}
+return false}
+function act(R){if(!target){note='No target. Aim at a player first.';dirty=true;return}
+const mp=window.__mp||{};if(!window.__btmNet||!mp.room){note='Join a Photon room first.';dirty=true;return}
+if(am===0){window.__btmNet({adm:'gift',to:target.id,amt:GIFT[gi]});note='Sent '+GIFT[gi].toLocaleString()+' coins to Player '+target.id+'.'}
+else{window.__btmNet({adm:'ban',to:target.id,mins:BAN[bi]});note='Banned Player '+target.id+' for '+fmtDur(BAN[bi])+'.'}
+dirty=true;pulse(R)}
+const BK='brrbans';const bans=()=>{try{return JSON.parse(localStorage.getItem(BK)||'{}')}catch(e){return{}}};
+function onAdm(nr,d){const me=window.__btmMe?window.__btmMe():-1;if(me<0||+d.to!==me||window.__owner===true)return;
+if(d.adm==='gift'){const a=Math.max(0,Math.min(1e9,Math.floor(+d.amt)||0));if(!a)return;coins+=a;save();msg('The Owner gave you '+a.toLocaleString()+' coins!',5)}
+else if(d.adm==='ban'){const m=Math.max(1,Math.min(10080,Math.floor(+d.mins)||1)),room=(window.__mp&&window.__mp.room)||'';if(!room)return;
+const b=bans();b[room]=Date.now()+m*60000;try{localStorage.setItem(BK,JSON.stringify(b))}catch(e){}
+if(window.__leaveRoom)window.__leaveRoom();if(window.__mp){window.__mp.status='BANNED ('+fmtDur(m)+')';window.__pcRedraw&&window.__pcRedraw()}
+msg('You were banned from room '+room+' for '+fmtDur(m)+'.',6)}}
+{const bm=window.__btm;if(bm&&bm.remote){const _r=bm.remote;bm.remote=function(nr,d){if(d&&d.adm){onAdm(nr,d);return}return _r.call(this,nr,d)}}}
+{const _j=window.__joinRoom;if(_j)window.__joinRoom=function(code){const u=bans()[code];if(u&&u>Date.now()){const m=Math.ceil((u-Date.now())/60000);if(window.__mp){window.__mp.status='BANNED ('+m+' min left)';window.__pcRedraw&&window.__pcRedraw()}msg('You are banned from room '+code+' for '+m+' more min.',4);return}return _j(code)}}
+function tick(){const now=performance.now(),dt=Math.min(.05,(now-last)/1000);last=now;
+const owner=window.__owner===true,xr=renderer.xr.isPresenting;
+if(!owner||!xr){panel.visible=dot.visible=laser.visible=mark.visible=false;menuOpen=false;if(wasArms||wasSpd)resetMods();return}
+const[L,R]=hands();
+if(L>=0){const gp=ctl[L].userData.src.gamepad,b=gp&&gp.buttons[4],p=!!(b&&b.pressed);if(p&&!xHeld){menuOpen=!menuOpen;dirty=true}xHeld=p}
+if(M[1].on){ARM=M[1].v;wasArms=true}else if(wasArms){ARM=(mode0()==='monster')?2:1.6;wasArms=false}
+if(M[2].on){if(!wasSpd||spdMul!==appliedSp)gameSp=spdMul;appliedSp=gameSp*M[2].v;spdMul=appliedSp;wasSpd=true}else if(wasSpd){spdMul=gameSp;wasSpd=false;appliedSp=null}
+if(M[0].on&&R>=0){const gp=ctl[R].userData.src.gamepad,ax=gp&&gp.axes,sy=ax&&ax.length>3?-ax[3]:0;
+if(Math.abs(sy)>.15){ctl[R].matrixWorld.decompose(pp,qq,ss);fwd.set(0,0,-1).applyQuaternion(qq);vel.copy(fwd).multiplyScalar(sy*M[0].v)}else vel.set(0,G*dt,0)}
+panel.visible=menuOpen&&L>=0;dot.visible=laser.visible=panel.visible&&R>=0;
+if(!panel.visible){mark.visible=false;return}
+hand.copy(vh[L]).add(rig.position);panel.position.set(hand.x,hand.y+.22,hand.z);panel.lookAt(head);panel.updateMatrixWorld(true);
+if(R<0){if(dirty)draw();return}
+ctl[R].matrixWorld.decompose(pp,qq,ss);fwd.set(0,0,-1).applyQuaternion(qq);
+tip.copy(pp).addScaledVector(fwd,.08);tip.sub(head).multiplyScalar(ARM).add(head);dot.position.copy(tip);
+loc.copy(tip);panel.worldToLocal(loc);
+if(Math.abs(loc.x)<PW/2&&Math.abs(loc.y)<PH/2){const px=(loc.x/PW+.5)*CW,py=(.5-loc.y/PH)*CH;
+if(loc.z>.06)armed=true;
+else if(loc.z<.04&&loc.z>-.12){const edge=armed&&now>=cd;if(edge){armed=false;cd=now+350}if(ui(px,py,edge,true)&&edge)pulse(R)}}else armed=true;
+org.copy(vh[R]).add(rig.position);
+const bt=ctl[R].userData.src.gamepad&&ctl[R].userData.src.gamepad.buttons[0],trig=!!(bt&&bt.pressed),tEdge=trig&&!trigHeld;trigHeld=trig;
+let tPanel=1e9,pxl=0,pyl=0;
+lo.copy(org);panel.worldToLocal(lo);ld.copy(org).add(fwd);panel.worldToLocal(ld);ld.sub(lo);
+if(Math.abs(ld.z)>1e-5){const t=-lo.z/ld.z;if(t>0&&t<6){const hx=lo.x+ld.x*t,hy=lo.y+ld.y*t;if(Math.abs(hx)<PW/2&&Math.abs(hy)<PH/2){tPanel=t;pxl=(hx/PW+.5)*CW;pyl=(.5-hy/PH)*CH}}}
+let tPl=1e9,best=null;
+if(page===1){const rm=window.__remoteList?window.__remoteList():null;
+if(rm)rm.forEach((r,id)=>{const root=r.f.root;if(!root.visible)return;const s=root.scale.y||1;
+for(const hh of[.4,1,1.5]){oc.set(root.position.x,root.position.y+hh*s,root.position.z).sub(org);const tca=oc.dot(fwd);if(tca<0)continue;const d2=oc.lengthSq()-tca*tca,R2=.38*.38*s*s;if(d2>R2)continue;const t=tca-Math.sqrt(R2-d2);if(t<tPl&&t<60){tPl=t;best={id,r}}}})}
+const tid=target?target.id:-1;target=best&&tPl<tPanel?best:null;if((target?target.id:-1)!==tid)dirty=true;
+if(tPanel<tPl){if(tPanel<1e9&&(tEdge||trig))if(ui(pxl,pyl,tEdge,trig)&&tEdge)pulse(R)}
+else if(target&&tEdge&&now>=actCd){actCd=now+700;act(R)}
+const len=Math.min(tPanel,tPl,14);
+laser.position.copy(org);laser.quaternion.setFromUnitVectors(UPV,fwd);laser.scale.set(1,len,1);laser.material.color.setHex(target?0xff4a4a:0x35e6ff);
+mark.visible=!!target&&page===1;if(target){const s=target.r.f.root.scale.y||1,p=target.r.f.root.position;mark.position.set(p.x,p.y+2.15*s,p.z)}
+if(dirty)draw()}
+const _av=avatar;
+avatar=function(){_av();try{tick()}catch(e){}};
+draw();
+})();
+</script>
 </body></html>
