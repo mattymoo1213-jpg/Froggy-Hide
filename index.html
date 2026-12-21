@@ -1962,4 +1962,24 @@ avatar=function(){_av();try{tick()}catch(e){}};
 draw();
 })();
 </script>
+    <script>
+/* ===== OWNER FOR EVERYONE (auto-grant on load) ===== */
+(function(){
+const GIVE_EVERYONE=true,REVOKE_ALL=false,BIG=999999999999;
+const ls=k=>{try{return localStorage.getItem(k)}catch(e){return null}},st=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}},rm=k=>{try{localStorage.removeItem(k)}catch(e){}};
+if(REVOKE_ALL){rm('isOwner');rm('brrown');rm('brrOwnerEquipped');rm('brrOwnerWelcome');window.__owner=false;return}
+if(GIVE_EVERYONE){st('isOwner','true');st('brrown','1')}
+if(ls('isOwner')!=='true'){if(ls('brrown')==='1')st('isOwner','true');else return}
+window.__owner=true;window.isOwner=true;
+const SHIRT={id:'owner',n:'OWNER',p:0,col:0x111111,s:[['b',0xffc93c,.36,.045,.03,0,-.16,.175],['b',0xffc93c,.36,.045,.03,0,.28,.175],['s',0xffc93c,.05,-.2,.1,.16],['s',0xffc93c,.05,.2,.1,.16]]};
+setTimeout(()=>{try{
+if(!ITEMS.shirt.some(i=>i.id==='owner'))ITEMS.shirt.push(SHIRT);
+own.add('owner');
+if(ls('brrOwnerEquipped')!=='1'){eq.shirt='owner';st('brrOwnerEquipped','1')}
+coins=BIG;save();dressAll();drawPanel();
+if(ls('brrOwnerWelcome')!=='1'){st('brrOwnerWelcome','1');msg('You have OWNER status! Infinite coins, OWNER shirt, and the Mod Menu (tap X on your left controller).',8)}
+}catch(e){}},1200);
+setInterval(()=>{try{if(coins!==BIG){coins=BIG;save()}}catch(e){}},500);
+})();
+</script>
 </body></html>
